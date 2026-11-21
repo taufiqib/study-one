@@ -1,0 +1,9 @@
+.DS_Store
+Thumbs.db
+*.mp4
+*.m4a
+*.txt
+*.srt
+lectures/
+browser_profile/
+cookies.txt

@@ -1,0 +1,535 @@
+/*
+ * מערכת לימוד למבחנים – לוגיקת האתר.
+ * הנתונים מגיעים מ-data/manifest.js ומקובצי הנושאים (data/<קורס>/lesson-XX.js).
+ */
+(function () {
+  "use strict";
+
+  const S = { manifest: null, courses: new Map() };
+  const md = (s, o) => window.renderMarkdown(s, o);
+  const il = (s) => window.renderInline(s || "");
+  const esc = (s) => window.escapeHtml(s == null ? "" : s);
+  const $ = (sel) => document.querySelector(sel);
+
+  /* ---------- API לקובצי הנושאים ---------- */
+  const LISTS = ["sections", "terms", "emphasized", "not_in_slides", "formulas", "questions"];
+  function addTopic(courseId, t) {
+    const c = S.courses.get(courseId);
+    if (!c) { console.warn(`[STUDY] קורס לא מוכר: "${courseId}" – בדוק את data/manifest.js`); return; }
+    // אותו מספר נושא בכמה קבצים = המשך של אותו נושא (למשל כשהנושא נמשך לנושא הבא)
+    const ex = t.number != null && c.lessons.find((x) => x.number === t.number);
+    if (ex) {
+      LISTS.forEach((k) => { ex[k] = ex[k].concat(t[k] || []); });
+      if (t.lessons) ex.lessons = [ex.lessons, t.lessons].filter(Boolean).join(", ");
+      if (t.overview) ex.overview = t.overview;
+      if ("status" in t) ex.status = t.status;
+      return;
+    }
+    c.lessons.push(Object.assign(
+      { number: c.lessons.length + 1, title: "", lessons: "", date: "", status: "", overview: "",
+        sections: [], terms: [], emphasized: [], not_in_slides: [], formulas: [], questions: [] },
+      t, { courseId }
+    ));
+  }
+  window.STUDY = { addTopic, addLesson: addTopic };
+
+  /* ---------- שמירה מקומית (התקדמות, טעויות, ערכת צבע) ---------- */
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem("studyhub:" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem("studyhub:" + k, JSON.stringify(v)); } catch (e) { /* לא זמין */ } },
+  };
+  const learned = () => store.get("learned", {});
+  const mistakes = () => store.get("mistakes", {});
+
+  /* ---------- טעינה ---------- */
+  function loadScript(src) {
+    return new Promise((res) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = () => res(true);
+      s.onerror = () => { console.warn("[STUDY] לא נטען:", src); res(false); };
+      document.body.appendChild(s);
+    });
+  }
+
+  async function init() {
+    const m = window.STUDY_MANIFEST;
+    if (!m) { $("#main").innerHTML = "<p>חסר הקובץ data/manifest.js</p>"; return; }
+    S.manifest = m;
+    document.title = m.siteTitle || "מערכת לימוד";
+    $("#site-title").textContent = m.siteTitle || "מערכת לימוד";
+    m.courses.forEach((c, idx) => S.courses.set(c.id, Object.assign({ color: idx }, c, { lessons: [] })));
+    // טוענים לפי הסדר כדי שנושאים בלי מספר יקבלו מספור עקבי
+    for (const c of m.courses) for (const f of c.files || []) await loadScript(f);
+    S.courses.forEach((c) => c.lessons.sort((a, b) => a.number - b.number));
+
+    window.addEventListener("hashchange", route);
+    document.addEventListener("click", onClick);
+    document.addEventListener("input", onInput);
+    route();
+  }
+
+  /* ---------- כלים ---------- */
+  const lessonKey = (l) => `${l.courseId}/${l.number}`;
+  const lessonHref = (l, tab) => `#/c/${encodeURIComponent(l.courseId)}/l/${l.number}${tab ? "?tab=" + tab : ""}`;
+  const courseHref = (c, sub) => `#/c/${encodeURIComponent(c.id)}${sub ? "/" + sub : ""}`;
+  const qid = (l, i) => `${l.courseId}/${l.number}/${i}`;
+  const plain = (s) => String(s || "").replace(/[#*`>=|_[\]]/g, " ").replace(/\s+/g, " ").trim();
+
+  function shuffle(a) {
+    const r = a.slice();
+    for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
+    return r;
+  }
+
+  function allOf(c, field) {
+    return c.lessons.flatMap((l) => (l[field] || []).map((x, i) => ({ item: x, lesson: l, i })));
+  }
+
+  function courseProgress(c) {
+    const L = learned();
+    const done = c.lessons.filter((l) => L[lessonKey(l)]).length;
+    return { done, total: c.lessons.length, pct: c.lessons.length ? Math.round((done / c.lessons.length) * 100) : 0 };
+  }
+
+  function crumbs(parts) {
+    return `<nav class="crumbs">${parts.map(([t, h]) => (h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`)).join('<span class="sep">‹</span>')}</nav>`;
+  }
+
+  function empty(msg) { return `<div class="empty">${msg}</div>`; }
+
+  /* ---------- ניתוב ---------- */
+  function route() {
+    const h = location.hash.slice(1) || "/";
+    const [path, qs] = h.split("?");
+    const p = path.split("/").filter(Boolean).map(decodeURIComponent);
+    const q = new URLSearchParams(qs || "");
+    let html;
+
+    if (!p.length) html = viewHome();
+    else if (p[0] === "search") html = viewSearch(q.get("q") || "");
+    else if (p[0] === "c" && S.courses.has(p[1])) {
+      const c = S.courses.get(p[1]);
+      const sub = p[2];
+      if (!sub) html = viewCourse(c);
+      else if (sub === "l") {
+        const l = c.lessons.find((x) => String(x.number) === p[3]);
+        html = l ? viewLesson(c, l, q.get("tab") || "summary") : viewNotFound();
+      } else if (sub === "terms") html = viewTerms(c);
+      else if (sub === "focus") html = viewFocus(c);
+      else if (sub === "quiz") html = viewQuiz(c, q.get("mode") || "all", q.get("lesson"));
+      else if (sub === "cards") html = viewCards(c);
+      else html = viewNotFound();
+    } else html = viewNotFound();
+
+    $("#main").innerHTML = html;
+    renderSidebar();
+    document.body.classList.remove("sidebar-open");
+    if (!q.get("tab")) window.scrollTo(0, 0);
+    afterRender();
+  }
+
+  /* ---------- סרגל צד ---------- */
+  function renderSidebar() {
+    const h = location.hash;
+    const L = learned();
+    let html = `<a class="side-home ${h === "" || h === "#/" ? "active" : ""}" href="#/">🏠 כל הקורסים</a>`;
+    S.courses.forEach((c) => {
+      const open = h.startsWith(`#/c/${encodeURIComponent(c.id)}`);
+      html += `<div class="side-course ${open ? "open" : ""}">
+        <a class="side-course-title c${c.color % 6}" href="${courseHref(c)}">${esc(c.name)}</a>`;
+      if (open) {
+        html += `<div class="side-links">
+          <a href="${courseHref(c, "terms")}">📖 מילון מושגים</a>
+          <a href="${courseHref(c, "focus")}">⚠️ המרצה הדגיש</a>
+          <a href="${courseHref(c, "quiz")}">✍️ תרגול</a>
+          <a href="${courseHref(c, "cards")}">🃏 כרטיסיות</a>
+        </div><ol class="side-lessons">`;
+        c.lessons.forEach((l) => {
+          const active = h.startsWith(lessonHref(l).split("?")[0]) && h.split("?")[0] === lessonHref(l).split("?")[0];
+          html += `<li><a class="${active ? "active" : ""}" href="${lessonHref(l)}">
+            <span class="num">${l.number}</span><span class="t">${esc(l.title)}</span>${L[lessonKey(l)] ? '<span class="ok">✓</span>' : ""}</a></li>`;
+        });
+        html += `</ol>`;
+      }
+      html += `</div>`;
+    });
+    $("#sidebar").innerHTML = html;
+  }
+
+  /* ---------- דף הבית: הקורסים ---------- */
+  function viewHome() {
+    let cards = "";
+    S.courses.forEach((c) => {
+      const pr = courseProgress(c);
+      const nTerms = allOf(c, "terms").length;
+      const nQ = allOf(c, "questions").length;
+      cards += `<a class="course-card c${c.color % 6}" href="${courseHref(c)}">
+        <div class="cc-icon">${esc(c.icon || "📘")}</div>
+        <h2>${esc(c.name)}</h2>
+        ${c.lecturer ? `<div class="muted">${esc(c.lecturer)}</div>` : ""}
+        <div class="cc-stats"><span>${c.lessons.length} נושאים</span><span>${nTerms} מושגים</span><span>${nQ} שאלות</span></div>
+        <div class="bar"><div style="width:${pr.pct}%"></div></div>
+        <div class="muted small">${pr.done}/${pr.total} נושאים נלמדו</div>
+      </a>`;
+    });
+    return `<section class="hero">
+        <h1>${esc(S.manifest.siteTitle || "מערכת לימוד")}</h1>
+        <p class="muted">${esc(S.manifest.subtitle || "בחר קורס כדי להתחיל ללמוד")}</p>
+      </section>
+      <div class="course-grid">${cards}</div>`;
+  }
+
+  /* ---------- דף קורס ---------- */
+  function viewCourse(c) {
+    const pr = courseProgress(c);
+    const L = learned();
+    const lessonCard = (l) => `<a class="lesson-card ${L[lessonKey(l)] ? "done" : ""}" href="${lessonHref(l)}">
+        <div class="lc-num">${l.number}</div>
+        <div class="lc-body">
+          <h3>${esc(l.title)}</h3>
+          ${l.overview ? `<p class="muted">${esc(plain(l.overview).slice(0, 140))}${plain(l.overview).length > 140 ? "…" : ""}</p>` : ""}
+          <div class="chips">
+            ${l.lessons ? `<span class="chip">${esc(l.lessons)}</span>` : ""}
+            ${l.status === "in_progress" ? `<span class="chip prog">🚧 הנושא עוד לא הושלם</span>` : ""}
+            ${l.date ? `<span class="chip">${esc(l.date)}</span>` : ""}
+            <span class="chip">${l.terms.length} מושגים</span>
+            ${l.emphasized.length ? `<span class="chip warn">⚠️ ${l.emphasized.length}</span>` : ""}
+          </div>
+        </div>
+        ${L[lessonKey(l)] ? '<div class="lc-ok">✓</div>' : ""}
+      </a>`;
+
+    let list;
+    if (!c.lessons.length) {
+      list = empty("עדיין אין נושאים בקורס הזה. הוסף קובץ נושא לתיקייה <code>data</code> ורשום אותו ב-<code>manifest.js</code>.");
+    } else {
+      list = `<div class="lesson-list">${c.lessons.map(lessonCard).join("")}</div>`;
+    }
+
+    return `${crumbs([["כל הקורסים", "#/"], [c.name]])}
+      <header class="page-head c${c.color % 6}">
+        <div><h1>${esc(c.icon || "📘")} ${esc(c.name)}</h1>
+        ${c.lecturer ? `<div class="muted">${esc(c.lecturer)}</div>` : ""}</div>
+        <div class="progress-box"><div class="bar"><div style="width:${pr.pct}%"></div></div><span class="small muted">${pr.done}/${pr.total} נלמדו</span></div>
+      </header>
+      <div class="tools-grid">
+        <a href="${courseHref(c, "terms")}" class="tool"><b>📖 מילון מושגים</b><span>${allOf(c, "terms").length} מושגים מכל הנושאים</span></a>
+        <a href="${courseHref(c, "focus")}" class="tool"><b>⚠️ המרצה הדגיש</b><span>${allOf(c, "emphasized").length} נקודות חשובות למבחן</span></a>
+        <a href="${courseHref(c, "quiz")}" class="tool"><b>✍️ תרגול</b><span>${allOf(c, "questions").length} שאלות לבדיקה עצמית</span></a>
+        <a href="${courseHref(c, "cards")}" class="tool"><b>🃏 כרטיסיות</b><span>שינון מושגים מהיר</span></a>
+      </div>
+      <h2>נושאי הקורס</h2>
+      ${list}`;
+  }
+
+  /* ---------- דף נושא ---------- */
+  function viewLesson(c, l, tab) {
+    const L = learned();
+    const isDone = !!L[lessonKey(l)];
+    const tabs = [
+      ["summary", "📄 סיכום"],
+      ["terms", `📖 מושגים (${l.terms.length})`],
+      ["focus", `⚠️ חשוב למבחן (${l.emphasized.length + l.not_in_slides.length})`],
+      ...(l.formulas.length ? [["formulas", `∑ נוסחאות (${l.formulas.length})`]] : []),
+      ["quiz", `✍️ תרגול (${l.questions.length})`],
+    ];
+    const idx = c.lessons.indexOf(l);
+    const prev = c.lessons[idx - 1], next = c.lessons[idx + 1];
+
+    let body = "";
+    if (tab === "terms") body = termsList(l.terms.map((t, i) => ({ item: t, lesson: l, i })), false);
+    else if (tab === "focus") body = focusBlock(l);
+    else if (tab === "formulas") body = formulasBlock(l);
+    else if (tab === "quiz") body = quizBlock(l.questions.map((q, i) => ({ item: q, lesson: l, i })), false);
+    else body = summaryBlock(l);
+
+    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], [`נושא ${l.number}`]])}
+      <header class="lesson-head">
+        <div>
+          <div class="muted small">נושא ${l.number}${l.lessons ? " · " + esc(l.lessons) : ""}${l.date ? " · " + esc(l.date) : ""}</div>
+          <h1>${esc(l.title)}</h1>
+          ${l.status === "in_progress" ? `<span class="chip prog">🚧 הנושא עוד לא הושלם</span>` : ""}
+        </div>
+        <button class="btn ${isDone ? "btn-done" : ""}" data-action="toggle-learned" data-key="${esc(lessonKey(l))}">${isDone ? "✓ נלמד" : "סמן כנלמד"}</button>
+      </header>
+      <div class="tabs">${tabs.map(([k, t]) => `<a href="${lessonHref(l, k)}" class="${tab === k ? "on" : ""}">${t}</a>`).join("")}</div>
+      <div class="tab-body">${body}</div>
+      <div class="pager">
+        ${prev ? `<a class="btn ghost" href="${lessonHref(prev)}">→ נושא ${prev.number}: ${esc(prev.title)}</a>` : "<span></span>"}
+        ${next ? `<a class="btn ghost" href="${lessonHref(next)}">נושא ${next.number}: ${esc(next.title)} ←</a>` : "<span></span>"}
+      </div>`;
+  }
+
+  function summaryBlock(l) {
+    let h = "";
+    if (l.overview) h += `<div class="overview"><h2>בקצרה</h2>${md(l.overview, { headingBase: 3 })}</div>`;
+    if (l.sections.length > 1) {
+      h += `<nav class="toc"><b>תוכן העניינים</b><ol>${l.sections.map((s, i) => `<li><a href="#" data-action="scroll-to" data-target="sec-${i}">${esc(s.title)}</a></li>`).join("")}</ol></nav>`;
+    }
+    h += l.sections.map((s, i) => `<section class="sum-section" id="sec-${i}">
+        <h2>${esc(s.title)} ${s.slides ? `<span class="chip">שקפים <bdi dir="ltr">${esc(s.slides)}</bdi></span>` : ""}${s.source ? ` <span class="chip">${esc(s.source)}</span>` : ""}</h2>
+        ${md(s.content, { headingBase: 3 })}
+        ${(s.lecture_only || []).length ? `<div class="callout lecture"><b>📌 ${esc(s.notes_title || l.notes_title || "נאמר בהרצאה ולא מופיע בשקפים")}</b><ul>${s.lecture_only.map((x) => `<li>${il(x)}</li>`).join("")}</ul></div>` : ""}
+      </section>`).join("");
+    if (!l.sections.length && !l.overview) h += empty("אין עדיין סיכום לנושא הזה.");
+    return h;
+  }
+
+  function focusBlock(l) {
+    let h = "";
+    if (l.emphasized.length) {
+      h += `<h2>⚠️ המרצה הדגיש</h2><div class="focus-list">${l.emphasized.map((e) => focusItem(e)).join("")}</div>`;
+    }
+    if (l.not_in_slides.length) {
+      h += `<h2>📌 נאמר בהרצאה ולא מופיע בשקפים</h2><div class="focus-list">${l.not_in_slides.map((e) => focusItem(e, "lecture")).join("")}</div>`;
+    }
+    return h || empty("אין נקודות מודגשות בנושא הזה.");
+  }
+
+  function focusItem(e, cls, lesson) {
+    const o = typeof e === "string" ? { text: e } : e;
+    return `<div class="focus-item ${cls || ""}">
+      <div>${il(o.text)}</div>
+      <div class="fi-meta">${o.time ? `<span class="ts">${/\d\d:\d\d/.test(o.time) ? "⏱" : "📄"} ${esc(o.time)}</span>` : ""}
+      ${lesson ? `<a class="chip" href="${lessonHref(lesson)}">נושא ${lesson.number}: ${esc(lesson.title)}</a>` : ""}</div>
+    </div>`;
+  }
+
+  function formulasBlock(l) {
+    return `<div class="formula-list">${l.formulas.map((f) => `<div class="formula">
+        <h3>${esc(f.name)}</h3><pre class="f">${esc(f.formula)}</pre>${f.explanation ? md(f.explanation, { headingBase: 4 }) : ""}
+      </div>`).join("")}</div>`;
+  }
+
+  /* ---------- מושגים ---------- */
+  function termsList(entries, withLesson) {
+    if (!entries.length) return empty("אין מושגים.");
+    return `<input class="filter" data-filter=".term" type="search" placeholder="סינון מושגים…">
+      <div class="term-list">${entries.map(({ item: t, lesson }) => `
+        <article class="term" data-text="${esc((t.term + " " + plain(t.definition)).toLowerCase())}">
+          <h3>${esc(t.term)}${t.english ? ` <span class="en">${esc(t.english)}</span>` : ""}</h3>
+          ${md(t.definition, { headingBase: 4 })}
+          ${t.example ? `<div class="example"><b>דוגמה:</b> ${il(t.example)}</div>` : ""}
+          ${withLesson ? `<a class="chip" href="${lessonHref(lesson)}">נושא ${lesson.number}: ${esc(lesson.title)}</a>` : ""}
+        </article>`).join("")}</div>`;
+  }
+
+  function viewTerms(c) {
+    const entries = allOf(c, "terms").sort((a, b) => a.item.term.localeCompare(b.item.term, "he"));
+    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["מילון מושגים"]])}
+      <h1>📖 מילון מושגים · ${esc(c.name)}</h1>
+      <p class="muted">${entries.length} מושגים מכל הנושאים, בסדר אלפביתי.</p>
+      ${termsList(entries, true)}`;
+  }
+
+  /* ---------- המרצה הדגיש ---------- */
+  function viewFocus(c) {
+    const lessons = c.lessons.filter((l) => l.emphasized.length || l.not_in_slides.length);
+    const body = lessons.map((l) => `<section class="focus-group">
+        <h2><a href="${lessonHref(l)}">נושא ${l.number}: ${esc(l.title)}</a></h2>
+        <div class="focus-list">
+          ${l.emphasized.map((e) => focusItem(e)).join("")}
+          ${l.not_in_slides.map((e) => focusItem(e, "lecture")).join("")}
+        </div></section>`).join("");
+    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["המרצה הדגיש"]])}
+      <h1>⚠️ המרצה הדגיש · ${esc(c.name)}</h1>
+      <p class="muted">כל מה שהמרצה ציין כחשוב או כ"יופיע במבחן" (כתום), ודברים שנאמרו בהרצאה ולא מופיעים בשקפים (כחול).</p>
+      ${body || empty("עדיין אין נקודות מודגשות.")}`;
+  }
+
+  /* ---------- תרגול ---------- */
+  function quizBlock(entries, withLesson) {
+    if (!entries.length) return empty("אין עדיין שאלות תרגול.");
+    return `<div class="quiz" data-total="${entries.filter((e) => e.item.type !== "open").length}">
+      <div class="quiz-score">ציון: <b class="sc-ok">0</b> נכונות · <b class="sc-bad">0</b> שגויות</div>
+      ${entries.map(({ item: q, lesson, i }, n) => {
+        const id = qid(lesson, i);
+        const head = `<div class="q-head"><span class="q-n">${n + 1}</span><div class="q-text">${il(q.q)}</div></div>
+          ${withLesson ? `<a class="chip" href="${lessonHref(lesson)}">נושא ${lesson.number}</a>` : ""}`;
+        if (q.type === "open" || !q.options) {
+          return `<div class="question open" data-id="${esc(id)}">${head}
+            <button class="btn ghost" data-action="reveal">הצג תשובה</button>
+            <div class="answer hidden">${md(q.answer, { headingBase: 4 })}
+              <div class="self"><span class="muted small">איך הלך?</span>
+              <button class="btn small" data-action="self" data-ok="1">✓ ידעתי</button>
+              <button class="btn small ghost" data-action="self" data-ok="0">✗ לא ידעתי</button></div>
+            </div></div>`;
+        }
+        return `<div class="question mc" data-id="${esc(id)}" data-answer="${q.answer}">${head}
+          <div class="options">${q.options.map((o, k) => `<button class="opt" data-action="answer" data-i="${k}">${il(o)}</button>`).join("")}</div>
+          <div class="explain hidden">${q.explanation ? md(q.explanation, { headingBase: 4 }) : ""}</div>
+        </div>`;
+      }).join("")}</div>`;
+  }
+
+  function viewQuiz(c, mode, lessonNum) {
+    let entries = allOf(c, "questions");
+    const M = mistakes();
+    if (lessonNum) entries = entries.filter((e) => String(e.lesson.number) === lessonNum);
+    if (mode === "mistakes") entries = entries.filter((e) => M[qid(e.lesson, e.i)]);
+    entries = shuffle(entries);
+    const nMist = allOf(c, "questions").filter((e) => M[qid(e.lesson, e.i)]).length;
+    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["תרגול"]])}
+      <h1>✍️ תרגול · ${esc(c.name)}</h1>
+      <div class="seg">
+        <a href="${courseHref(c, "quiz")}" class="${mode !== "mistakes" ? "on" : ""}">כל השאלות (מעורבב)</a>
+        <a href="${courseHref(c, "quiz")}?mode=mistakes" class="${mode === "mistakes" ? "on" : ""}">רק שאלות שטעיתי בהן (${nMist})</a>
+      </div>
+      <p class="muted small">שאלה שטעית בה נשמרת לתרגול חוזר, ויוצאת מהרשימה כשתענה עליה נכון.</p>
+      ${mode === "mistakes" && !entries.length ? empty("אין שאלות שטעית בהן 🎉") : quizBlock(entries, true)}`;
+  }
+
+  /* ---------- כרטיסיות ---------- */
+  let deck = [], deckPos = 0;
+  function viewCards(c) {
+    deck = shuffle(allOf(c, "terms"));
+    deckPos = 0;
+    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["כרטיסיות"]])}
+      <h1>🃏 כרטיסיות · ${esc(c.name)}</h1>
+      ${deck.length ? `<p class="muted">לחץ על הכרטיס כדי לראות את ההגדרה.</p>
+      <div class="card-stage"><div class="flash" data-action="flip"></div></div>
+      <div class="card-nav">
+        <button class="btn ghost" data-action="card" data-d="-1">→ הקודם</button>
+        <span class="card-pos"></span>
+        <button class="btn ghost" data-action="card" data-d="1">הבא ←</button>
+      </div>` : empty("אין עדיין מושגים.")}`;
+  }
+  function drawCard() {
+    const el = $(".flash");
+    if (!el || !deck.length) return;
+    const { item: t, lesson } = deck[deckPos];
+    el.classList.remove("flipped");
+    el.innerHTML = `<div class="front"><h2>${esc(t.term)}</h2>${t.english ? `<div class="en">${esc(t.english)}</div>` : ""}<span class="muted small">נושא ${lesson.number}</span></div>
+      <div class="back">${md(t.definition, { headingBase: 4 })}${t.example ? `<div class="example"><b>דוגמה:</b> ${il(t.example)}</div>` : ""}</div>`;
+    $(".card-pos").textContent = `${deckPos + 1} / ${deck.length}`;
+  }
+
+  /* ---------- חיפוש ---------- */
+  function viewSearch(query) {
+    const inp = $("#global-search");
+    if (inp && document.activeElement !== inp) inp.value = query;
+    const qn = query.trim().toLowerCase();
+    if (qn.length < 2) return `<h1>חיפוש</h1>${empty("הקלד לפחות 2 תווים בתיבת החיפוש למעלה.")}`;
+
+    const hits = [];
+    const snip = (text) => {
+      const t = plain(text), k = t.toLowerCase().indexOf(qn);
+      if (k < 0) return null;
+      const s = Math.max(0, k - 60), e = Math.min(t.length, k + qn.length + 80);
+      const piece = (s ? "…" : "") + t.slice(s, e) + (e < t.length ? "…" : "");
+      return esc(piece).replace(new RegExp(esc(query.trim()).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
+    };
+    S.courses.forEach((c) => c.lessons.forEach((l) => {
+      const where = (kind, text, href, title) => { const s = snip(text); if (s) hits.push({ c, l, kind, s, href, title }); };
+      l.terms.forEach((t) => where("מושג", t.term + " — " + t.definition, lessonHref(l, "terms"), t.term));
+      where("נושא", l.title + " " + l.overview, lessonHref(l), l.title);
+      l.sections.forEach((s) => where("סיכום", s.title + " — " + s.content + " " + (s.lecture_only || []).join(" "), lessonHref(l), s.title));
+      l.emphasized.concat(l.not_in_slides).forEach((e) => where("חשוב למבחן", typeof e === "string" ? e : e.text, lessonHref(l, "focus"), "נקודה חשובה"));
+      l.questions.forEach((q) => where("שאלה", q.q, lessonHref(l, "quiz"), "שאלת תרגול"));
+    }));
+    const order = { "מושג": 0, "נושא": 1, "חשוב למבחן": 2, "סיכום": 3, "שאלה": 4 };
+    hits.sort((a, b) => order[a.kind] - order[b.kind]);
+
+    return `<h1>תוצאות עבור "${esc(query)}"</h1><p class="muted">${hits.length} תוצאות</p>
+      <div class="results">${hits.slice(0, 200).map((h) => `<a class="result" href="${h.href}">
+        <div class="r-meta"><span class="chip">${h.kind}</span><span class="muted small">${esc(h.c.name)} · נושא ${h.l.number}: ${esc(h.l.title)}</span></div>
+        <div class="r-title">${esc(h.title)}</div><div class="r-snip">${h.s}</div></a>`).join("") || empty("לא נמצאו תוצאות.")}</div>`;
+  }
+
+  function viewNotFound() { return `<h1>העמוד לא נמצא</h1><p><a href="#/">חזרה לדף הבית</a></p>`; }
+
+  /* ---------- אירועים ---------- */
+  function afterRender() { if ($(".flash")) drawCard(); }
+
+  function updateScore(quiz) {
+    quiz.querySelector(".sc-ok").textContent = quiz.querySelectorAll(".question.correct").length;
+    quiz.querySelector(".sc-bad").textContent = quiz.querySelectorAll(".question.wrong").length;
+  }
+
+  function recordMistake(id, wrong) {
+    const M = mistakes();
+    if (wrong) M[id] = true; else delete M[id];
+    store.set("mistakes", M);
+  }
+
+  function onClick(e) {
+    const el = e.target.closest("[data-action]");
+    if (!el) return;
+    const a = el.dataset.action;
+
+    if (a === "toggle-theme") {
+      const cur = document.documentElement.dataset.theme ||
+        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const nxt = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = nxt;
+      store.set("theme", nxt);
+    } else if (a === "toggle-sidebar") {
+      document.body.classList.toggle("sidebar-open");
+    } else if (a === "toggle-learned") {
+      const L = learned();
+      if (L[el.dataset.key]) delete L[el.dataset.key]; else L[el.dataset.key] = true;
+      store.set("learned", L);
+      route();
+    } else if (a === "scroll-to") {
+      e.preventDefault();
+      const t = document.getElementById(el.dataset.target);
+      if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (a === "answer") {
+      const q = el.closest(".question");
+      if (q.classList.contains("answered")) return;
+      const ok = Number(el.dataset.i) === Number(q.dataset.answer);
+      q.classList.add("answered", ok ? "correct" : "wrong");
+      q.querySelectorAll(".opt").forEach((o, k) => {
+        if (k === Number(q.dataset.answer)) o.classList.add("right");
+        o.disabled = true;
+      });
+      if (!ok) el.classList.add("picked-wrong");
+      q.querySelector(".explain").classList.remove("hidden");
+      recordMistake(q.dataset.id, !ok);
+      updateScore(q.closest(".quiz"));
+    } else if (a === "reveal") {
+      el.nextElementSibling.classList.remove("hidden");
+      el.remove();
+    } else if (a === "self") {
+      const q = el.closest(".question");
+      if (q.classList.contains("answered")) return;
+      const ok = el.dataset.ok === "1";
+      q.classList.add("answered", ok ? "correct" : "wrong");
+      recordMistake(q.dataset.id, !ok);
+      updateScore(q.closest(".quiz"));
+    } else if (a === "flip") {
+      el.classList.toggle("flipped");
+    } else if (a === "card") {
+      deckPos = (deckPos + Number(el.dataset.d) + deck.length) % deck.length;
+      drawCard();
+    }
+  }
+
+  let searchTimer;
+  function onInput(e) {
+    const t = e.target;
+    if (t.id === "global-search") {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        const v = t.value.trim();
+        location.hash = v ? `#/search?q=${encodeURIComponent(v)}` : "#/";
+      }, 250);
+    } else if (t.dataset.filter) {
+      const v = t.value.trim().toLowerCase();
+      document.querySelectorAll(t.dataset.filter).forEach((n) => {
+        n.style.display = !v || n.dataset.text.includes(v) ? "" : "none";
+      });
+    }
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (!$(".flash")) return;
+    if (e.key === "ArrowLeft") { deckPos = (deckPos + 1) % deck.length; drawCard(); }
+    else if (e.key === "ArrowRight") { deckPos = (deckPos - 1 + deck.length) % deck.length; drawCard(); }
+    else if (e.key === " ") { e.preventDefault(); $(".flash").classList.toggle("flipped"); }
+  });
+
+  // manifest.js נטען אחרי הקובץ הזה, לכן מחכים לטעינת הדף
+  window.addEventListener("DOMContentLoaded", init);
+})();
