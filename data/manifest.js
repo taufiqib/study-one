@@ -16,6 +16,12 @@ window.STUDY_MANIFEST = {
       name: "שיטות מחקר בארגונים",
       lecturer: "קורס 857",
       icon: "🔬",
+      sessions: {
+        1: { title: "הגישה המדעית" },
+        2: { title: "שלבי החקירה, ומבנה המאמר: תיאוריה ושיטה" },
+        3: { title: "ממצאים ודיון, מחקר איכותני וכמותי" },
+        4: { title: "תיאוריה, ומיון משתנים" },
+      },
       files: [
         "data/857/topic-00.js",
         "data/857/topic-01.js",
@@ -32,6 +38,13 @@ window.STUDY_MANIFEST = {
       name: "יישומי AI בתהליכי משאבי אנוש",
       lecturer: "קורס 962",
       icon: "🤖",
+      // כותרות לשיעורים (אופציונלי). אפשר להוסיף גם date: "02.11.2026"
+      sessions: {
+        1: { title: "מושגי היסוד של AI (מילון המונחים)" },
+        2: { title: "מודל 3I, ותחילת תהליך הגיוס" },
+        3: { title: "NotebookLM, והמשך תהליך הגיוס" },
+        4: { title: "WEF 2025 מול 2026" },
+      },
       files: [
         "data/962/topic-00.js",
         "data/962/topic-01.js",
@@ -41,11 +54,6 @@ window.STUDY_MANIFEST = {
         "data/962/topic-05.js",
         "data/962/topic-06.js",
         "data/962/topic-07.js",
-        "data/962/topic-08.js",
-        "data/962/topic-09.js",
-        "data/962/topic-10.js",
-        "data/962/topic-11.js",
-        "data/962/topic-12.js",
       ],
     },
     {
@@ -53,6 +61,12 @@ window.STUDY_MANIFEST = {
       name: "פיתוח כישורי ניהול",
       lecturer: "קורס 983",
       icon: "🧭",
+      sessions: {
+        1: { title: "שינוי הרגלים, פרואקטיביות, ותחילת סגנונות התקשורת" },
+        2: { title: "ארבעת סגנונות התקשורת" },
+        3: { title: "איך לעבוד עם כל סגנון, ופחד קהל" },
+        4: { title: "הכנה ומבנה של הדרכה" },
+      },
       files: [
         "data/983/topic-00.js",   // מידע על הקורס: מבנה, עבודה ומבחן
         "data/983/topic-01.js",   // שינוי הרגלים ואיזון בין P ל-PC
@@ -70,6 +84,12 @@ window.STUDY_MANIFEST = {
       name: "תקשורת פנים ארגונית",
       lecturer: "קורס 984",
       icon: "💬",
+      sessions: {
+        1: { title: "מבוא לתקשורת, תקשורת ארגונית ותקשורת בין-אישית" },
+        2: { title: "סגנונות תגובה ואסרטיביות" },
+        3: { title: "אסרטיביות (המשך), הקשבה, ותחילת שפת גוף" },
+        4: { title: "שפת גוף (המשך), ותקשורת בארגונים" },
+      },
       files: [
         "data/984/topic-00.js",
         "data/984/topic-01.js",

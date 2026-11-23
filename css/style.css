@@ -275,3 +275,10 @@ pre.f { font-size: 1.05rem; text-align: center; }
 }
 
 .chip.prog { background: var(--info-soft); color: var(--info); border-color: transparent; }
+
+/* ---------- תצוגה לפי שיעורים ---------- */
+.side-label { font-size: .75rem; font-weight: 700; color: var(--muted); padding: 8px 10px 2px; letter-spacing: .03em; }
+.chip.sess { background: var(--accent-soft); color: var(--accent); }
+.topic-divider { display: flex; gap: 10px; align-items: baseline; margin: 34px 0 6px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-weight: 700; font-size: 1.05rem; }
+.topic-divider span { color: var(--accent); white-space: nowrap; }
+.toc .toc-topic { margin-top: 10px; font-weight: 600; }

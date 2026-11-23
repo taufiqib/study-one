@@ -82,14 +82,41 @@
     return r;
   }
 
+  /* ---------- שיעורים (session): כל פריט יכול להשתייך לשיעור אחד או יותר ---------- */
+  const SESSION_FIELDS = ["sections", "terms", "emphasized", "not_in_slides", "formulas", "questions"];
+  function sessOf(item, topic) {
+    let v = item && typeof item === "object" && "session" in item ? item.session : topic.session;
+    if (v == null) return [];
+    return (Array.isArray(v) ? v : [v]).map(Number).filter((n) => n > 0);
+  }
+  function courseSessions(c) {
+    if (c._sessions) return c._sessions;
+    const set = new Set();
+    c.lessons.forEach((l) => SESSION_FIELDS.forEach((f) => (l[f] || []).forEach((x) => sessOf(x, l).forEach((n) => set.add(n)))));
+    return (c._sessions = [...set].sort((a, b) => a - b));
+  }
+  function sessionEntries(c, n, field) {
+    return c.lessons.flatMap((l) => (l[field] || []).map((x, i) => ({ item: x, lesson: l, i })).filter((e) => sessOf(e.item, l).includes(n)));
+  }
+  const sessionKey = (c, n) => `${c.id}/s/${n}`;
+  const sessionHref = (c, n, tab) => `#/c/${encodeURIComponent(c.id)}/s/${n}${tab ? "?tab=" + tab : ""}`;
+  const sessionTopics = (c, n) => c.lessons.filter((l) => SESSION_FIELDS.some((f) => (l[f] || []).some((x) => sessOf(x, l).includes(n))));
+  const sessionMeta = (c, n) => (c.sessions && c.sessions[n]) || {};
+  const sessChips = (c, item, topic) => sessOf(item, topic).map((n) => `<a class="chip sess" href="${sessionHref(c, n)}">שיעור ${n}</a>`).join(" ");
+
   function allOf(c, field) {
     return c.lessons.flatMap((l) => (l[field] || []).map((x, i) => ({ item: x, lesson: l, i })));
   }
 
   function courseProgress(c) {
     const L = learned();
+    const ss = courseSessions(c);
+    if (ss.length) {
+      const done = ss.filter((n) => L[sessionKey(c, n)]).length;
+      return { done, total: ss.length, pct: Math.round((done / ss.length) * 100), unit: "שיעורים" };
+    }
     const done = c.lessons.filter((l) => L[lessonKey(l)]).length;
-    return { done, total: c.lessons.length, pct: c.lessons.length ? Math.round((done / c.lessons.length) * 100) : 0 };
+    return { done, total: c.lessons.length, pct: c.lessons.length ? Math.round((done / c.lessons.length) * 100) : 0, unit: "נושאים" };
   }
 
   function crumbs(parts) {
@@ -111,7 +138,11 @@
     else if (p[0] === "c" && S.courses.has(p[1])) {
       const c = S.courses.get(p[1]);
       const sub = p[2];
-      if (!sub) html = viewCourse(c);
+      if (!sub) html = viewCourse(c, q.get("view"));
+      else if (sub === "s") {
+        const n = Number(p[3]);
+        html = courseSessions(c).includes(n) ? viewSession(c, n, q.get("tab") || "summary") : viewNotFound();
+      }
       else if (sub === "l") {
         const l = c.lessons.find((x) => String(x.number) === p[3]);
         html = l ? viewLesson(c, l, q.get("tab") || "summary") : viewNotFound();
@@ -144,11 +175,22 @@
           <a href="${courseHref(c, "focus")}">⚠️ המרצה הדגיש</a>
           <a href="${courseHref(c, "quiz")}">✍️ תרגול</a>
           <a href="${courseHref(c, "cards")}">🃏 כרטיסיות</a>
-        </div><ol class="side-lessons">`;
+        </div>`;
+        const ss = courseSessions(c);
+        if (ss.length) {
+          html += `<div class="side-label">שיעורים</div><ol class="side-lessons">`;
+          ss.forEach((n) => {
+            const active = h.split("?")[0] === sessionHref(c, n);
+            html += `<li><a class="${active ? "active" : ""}" href="${sessionHref(c, n)}">
+              <span class="num">${n}</span><span class="t">שיעור ${n}${sessionMeta(c, n).date ? ` · ${esc(sessionMeta(c, n).date)}` : ""}</span>${L[sessionKey(c, n)] ? '<span class="ok">✓</span>' : ""}</a></li>`;
+          });
+          html += `</ol><div class="side-label">נושאים</div>`;
+        }
+        html += `<ol class="side-lessons">`;
         c.lessons.forEach((l) => {
           const active = h.startsWith(lessonHref(l).split("?")[0]) && h.split("?")[0] === lessonHref(l).split("?")[0];
           html += `<li><a class="${active ? "active" : ""}" href="${lessonHref(l)}">
-            <span class="num">${l.number}</span><span class="t">${esc(l.title)}</span>${L[lessonKey(l)] ? '<span class="ok">✓</span>' : ""}</a></li>`;
+            <span class="num">${l.number}</span><span class="t">${esc(l.title)}</span>${!ss.length && L[lessonKey(l)] ? '<span class="ok">✓</span>' : ""}</a></li>`;
         });
         html += `</ol>`;
       }
@@ -168,9 +210,9 @@
         <div class="cc-icon">${esc(c.icon || "📘")}</div>
         <h2>${esc(c.name)}</h2>
         ${c.lecturer ? `<div class="muted">${esc(c.lecturer)}</div>` : ""}
-        <div class="cc-stats"><span>${c.lessons.length} נושאים</span><span>${nTerms} מושגים</span><span>${nQ} שאלות</span></div>
+        <div class="cc-stats">${courseSessions(c).length ? `<span>${courseSessions(c).length} שיעורים</span>` : ""}<span>${c.lessons.length} נושאים</span><span>${nTerms} מושגים</span><span>${nQ} שאלות</span></div>
         <div class="bar"><div style="width:${pr.pct}%"></div></div>
-        <div class="muted small">${pr.done}/${pr.total} נושאים נלמדו</div>
+        <div class="muted small">${pr.done}/${pr.total} ${pr.unit} נלמדו</div>
       </a>`;
     });
     return `<section class="hero">
@@ -181,8 +223,11 @@
   }
 
   /* ---------- דף קורס ---------- */
-  function viewCourse(c) {
+  function viewCourse(c, view) {
     const pr = courseProgress(c);
+    const ss = courseSessions(c);
+    if (view === "topics" || view === "sessions") store.set("view:" + c.id, view);
+    const mode = ss.length ? (view || store.get("view:" + c.id, "sessions")) : "topics";
     const L = learned();
     const lessonCard = (l) => `<a class="lesson-card ${L[lessonKey(l)] ? "done" : ""}" href="${lessonHref(l)}">
         <div class="lc-num">${l.number}</div>
@@ -200,8 +245,32 @@
         ${L[lessonKey(l)] ? '<div class="lc-ok">✓</div>' : ""}
       </a>`;
 
+    const sessionCard = (n) => {
+      const tps = sessionTopics(c, n), m = sessionMeta(c, n);
+      const nT = sessionEntries(c, n, "terms").length, nE = sessionEntries(c, n, "emphasized").length, nQ = sessionEntries(c, n, "questions").length;
+      return `<a class="lesson-card ${L[sessionKey(c, n)] ? "done" : ""}" href="${sessionHref(c, n)}">
+        <div class="lc-num">${n}</div>
+        <div class="lc-body">
+          <h3>שיעור ${n}${m.title ? ": " + esc(m.title) : ""}</h3>
+          <p class="muted">${tps.map((l) => esc(l.title)).join(" · ")}</p>
+          <div class="chips">
+            ${m.date ? `<span class="chip">${esc(m.date)}</span>` : ""}
+            <span class="chip">${tps.length} נושאים</span>
+            <span class="chip">${nT} מושגים</span>
+            ${nE ? `<span class="chip warn">⚠️ ${nE}</span>` : ""}
+            <span class="chip">${nQ} שאלות</span>
+          </div>
+        </div>
+        ${L[sessionKey(c, n)] ? '<div class="lc-ok">✓</div>' : ""}
+      </a>`;
+    };
+
     let list;
-    if (!c.lessons.length) {
+    if (mode === "sessions") {
+      const loose = c.lessons.filter((l) => !SESSION_FIELDS.some((f) => (l[f] || []).some((x) => sessOf(x, l).length)));
+      list = `<div class="lesson-list">${ss.map(sessionCard).join("")}</div>
+        ${loose.length ? `<h3 class="muted">לא משויך לשיעור</h3><div class="lesson-list">${loose.map(lessonCard).join("")}</div>` : ""}`;
+    } else if (!c.lessons.length) {
       list = empty("עדיין אין נושאים בקורס הזה. הוסף קובץ נושא לתיקייה <code>data</code> ורשום אותו ב-<code>manifest.js</code>.");
     } else {
       list = `<div class="lesson-list">${c.lessons.map(lessonCard).join("")}</div>`;
@@ -211,7 +280,7 @@
       <header class="page-head c${c.color % 6}">
         <div><h1>${esc(c.icon || "📘")} ${esc(c.name)}</h1>
         ${c.lecturer ? `<div class="muted">${esc(c.lecturer)}</div>` : ""}</div>
-        <div class="progress-box"><div class="bar"><div style="width:${pr.pct}%"></div></div><span class="small muted">${pr.done}/${pr.total} נלמדו</span></div>
+        <div class="progress-box"><div class="bar"><div style="width:${pr.pct}%"></div></div><span class="small muted">${pr.done}/${pr.total} ${pr.unit} נלמדו</span></div>
       </header>
       <div class="tools-grid">
         <a href="${courseHref(c, "terms")}" class="tool"><b>📖 מילון מושגים</b><span>${allOf(c, "terms").length} מושגים מכל הנושאים</span></a>
@@ -219,7 +288,10 @@
         <a href="${courseHref(c, "quiz")}" class="tool"><b>✍️ תרגול</b><span>${allOf(c, "questions").length} שאלות לבדיקה עצמית</span></a>
         <a href="${courseHref(c, "cards")}" class="tool"><b>🃏 כרטיסיות</b><span>שינון מושגים מהיר</span></a>
       </div>
-      <h2>נושאי הקורס</h2>
+      ${ss.length ? `<div class="seg">
+        <a href="${courseHref(c)}?view=sessions" class="${mode === "sessions" ? "on" : ""}">לפי שיעורים (${ss.length})</a>
+        <a href="${courseHref(c)}?view=topics" class="${mode !== "sessions" ? "on" : ""}">לפי נושאים (${c.lessons.length})</a>
+      </div>` : `<h2>נושאי הקורס</h2>`}
       ${list}`;
   }
 
@@ -267,13 +339,69 @@
     if (l.sections.length > 1) {
       h += `<nav class="toc"><b>תוכן העניינים</b><ol>${l.sections.map((s, i) => `<li><a href="#" data-action="scroll-to" data-target="sec-${i}">${esc(s.title)}</a></li>`).join("")}</ol></nav>`;
     }
-    h += l.sections.map((s, i) => `<section class="sum-section" id="sec-${i}">
-        <h2>${esc(s.title)} ${s.slides ? `<span class="chip">שקפים <bdi dir="ltr">${esc(s.slides)}</bdi></span>` : ""}${s.source ? ` <span class="chip">${esc(s.source)}</span>` : ""}</h2>
-        ${md(s.content, { headingBase: 3 })}
-        ${(s.lecture_only || []).length ? `<div class="callout lecture"><b>📌 ${esc(s.notes_title || l.notes_title || "נאמר בהרצאה ולא מופיע בשקפים")}</b><ul>${s.lecture_only.map((x) => `<li>${il(x)}</li>`).join("")}</ul></div>` : ""}
-      </section>`).join("");
+    const c = S.courses.get(l.courseId);
+    h += l.sections.map((s, i) => sectionHtml(l, s, `sec-${i}`, sessChips(c, s, l))).join("");
     if (!l.sections.length && !l.overview) h += empty("אין עדיין סיכום לנושא הזה.");
     return h;
+  }
+
+  function sectionHtml(l, s, id, extraChips) {
+    return `<section class="sum-section" id="${id}">
+        <h2>${esc(s.title)} ${s.slides ? `<span class="chip">שקפים <bdi dir="ltr">${esc(s.slides)}</bdi></span>` : ""}${s.source ? ` <span class="chip">${esc(s.source)}</span>` : ""}${extraChips ? " " + extraChips : ""}</h2>
+        ${md(s.content, { headingBase: 3 })}
+        ${(s.lecture_only || []).length ? `<div class="callout lecture"><b>📌 ${esc(s.notes_title || l.notes_title || "נאמר בהרצאה ולא מופיע בשקפים")}</b><ul>${s.lecture_only.map((x) => `<li>${il(x)}</li>`).join("")}</ul></div>` : ""}
+      </section>`;
+  }
+
+  /* ---------- דף שיעור: כל מה שנלמד בשיעור אחד, מכל הנושאים ---------- */
+  function viewSession(c, n, tab) {
+    const L = learned();
+    const key = sessionKey(c, n), isDone = !!L[key], m = sessionMeta(c, n);
+    const E = (f) => sessionEntries(c, n, f);
+    const secs = E("sections"), terms = E("terms"), emph = E("emphasized"), nis = E("not_in_slides"), forms = E("formulas"), qs = E("questions");
+    const tabs = [
+      ["summary", "📄 סיכום"],
+      ["terms", `📖 מושגים (${terms.length})`],
+      ["focus", `⚠️ חשוב למבחן (${emph.length + nis.length})`],
+      ...(forms.length ? [["formulas", `∑ נוסחאות (${forms.length})`]] : []),
+      ["quiz", `✍️ תרגול (${qs.length})`],
+    ];
+    const ss = courseSessions(c), idx = ss.indexOf(n), prev = ss[idx - 1], next = ss[idx + 1];
+    const byTopic = (entries) => c.lessons.map((l) => [l, entries.filter((e) => e.lesson === l)]).filter(([, a]) => a.length);
+
+    let body = "";
+    if (tab === "terms") body = termsList(terms, true);
+    else if (tab === "focus") {
+      body = byTopic(emph.concat(nis)).map(([l]) => `<section class="focus-group">
+        <h2><a href="${lessonHref(l)}">נושא ${l.number}: ${esc(l.title)}</a></h2>
+        <div class="focus-list">${emph.filter((e) => e.lesson === l).map((e) => focusItem(e.item)).join("")}${nis.filter((e) => e.lesson === l).map((e) => focusItem(e.item, "lecture")).join("")}</div></section>`).join("") || empty("אין נקודות מודגשות בשיעור הזה.");
+    } else if (tab === "formulas") {
+      body = `<div class="formula-list">${forms.map(({ item: f }) => `<div class="formula">
+        <h3>${esc(f.name)}</h3><pre class="f">${esc(f.formula)}</pre>${f.explanation ? md(f.explanation, { headingBase: 4 }) : ""}</div>`).join("")}</div>`;
+    } else if (tab === "quiz") body = quizBlock(qs, true);
+    else {
+      const groups = byTopic(secs);
+      body = `<nav class="toc"><b>מה נלמד בשיעור</b>${groups.map(([l, a]) => `<div class="toc-topic"><a href="#" data-action="scroll-to" data-target="tp-${l.number}">נושא ${l.number}: ${esc(l.title)}</a></div>
+          <ol>${a.map((e) => `<li><a href="#" data-action="scroll-to" data-target="sec-${l.number}-${e.i}">${esc(e.item.title)}</a></li>`).join("")}</ol>`).join("")}</nav>`;
+      body += groups.map(([l, a]) => `<div class="topic-divider" id="tp-${l.number}"><span>נושא ${l.number}</span><a href="${lessonHref(l)}">${esc(l.title)}</a></div>
+        ${a.map((e) => sectionHtml(l, e.item, `sec-${l.number}-${e.i}`, sessOf(e.item, l).length > 1 ? `<span class="chip">נלמד גם בשיעור ${sessOf(e.item, l).filter((x) => x !== n).join(", ")}</span>` : "")).join("")}`).join("");
+      if (!secs.length) body = empty("אין עדיין סיכום לשיעור הזה.");
+    }
+
+    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], [`שיעור ${n}`]])}
+      <header class="lesson-head">
+        <div>
+          <div class="muted small">שיעור ${n}${m.date ? " · " + esc(m.date) : ""} · ${sessionTopics(c, n).length} נושאים</div>
+          <h1>שיעור ${n}${m.title ? ": " + esc(m.title) : ""}</h1>
+        </div>
+        <button class="btn ${isDone ? "btn-done" : ""}" data-action="toggle-learned" data-key="${esc(key)}">${isDone ? "✓ נלמד" : "סמן כנלמד"}</button>
+      </header>
+      <div class="tabs">${tabs.map(([k, t]) => `<a href="${sessionHref(c, n, k)}" class="${tab === k ? "on" : ""}">${t}</a>`).join("")}</div>
+      <div class="tab-body">${body}</div>
+      <div class="pager">
+        ${prev ? `<a class="btn ghost" href="${sessionHref(c, prev)}">→ שיעור ${prev}</a>` : "<span></span>"}
+        ${next ? `<a class="btn ghost" href="${sessionHref(c, next)}">שיעור ${next} ←</a>` : "<span></span>"}
+      </div>`;
   }
 
   function focusBlock(l) {
