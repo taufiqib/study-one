@@ -31,6 +31,7 @@ window.STUDY_MANIFEST = {
         "data/857/topic-05.js",
         "data/857/topic-06.js",
         "data/857/topic-07.js",
+        "data/857/sessions.js",
       ],
     },
     {
@@ -54,6 +55,7 @@ window.STUDY_MANIFEST = {
         "data/962/topic-05.js",
         "data/962/topic-06.js",
         "data/962/topic-07.js",
+        "data/962/sessions.js",
       ],
     },
     {
@@ -76,7 +78,8 @@ window.STUDY_MANIFEST = {
         "data/983/topic-05.js",   // פרזנטציה מול קהל: מבוא ופחד קהל
         "data/983/topic-06.js",   // הכנה ומבנה של הדרכה (עוד לא הושלם)
         "data/983/topic-07.js",   // בניית מצגת אפקטיבית (עוד לא נלמד, מהמצגת בלבד)
-        "data/983/topic-08.js",   // שפת גוף (עוד לא נלמד בצורה מסודרת)
+        "data/983/topic-08.js",
+        "data/983/sessions.js",   // שפת גוף (עוד לא נלמד בצורה מסודרת)
       ],
     },
     {
@@ -99,6 +102,7 @@ window.STUDY_MANIFEST = {
         "data/984/topic-05.js",
         "data/984/topic-06.js",
         "data/984/topic-07.js",
+        "data/984/sessions.js",
       ],
     },
   ],

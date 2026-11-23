@@ -1,6 +1,7 @@
 /*
  * מערכת לימוד למבחנים – לוגיקת האתר.
- * הנתונים מגיעים מ-data/manifest.js ומקובצי הנושאים (data/<קורס>/lesson-XX.js).
+ * הנתונים מגיעים מ-data/manifest.js ומקובצי הנושאים (data/<קורס>/topic-XX.js).
+ * כל פריט בנושא יכול לשאת session (מספר שיעור), וכך האתר מציג גם לפי שיעורים וגם לפי נושאים.
  */
 (function () {
   "use strict";
@@ -31,7 +32,14 @@
       t, { courseId }
     ));
   }
-  window.STUDY = { addTopic, addLesson: addTopic };
+  // תמצית למבחן (ועוד פרטים) לשיעור: STUDY.addSession("857", { number: 3, digest: `...`, title, date })
+  function addSession(courseId, s) {
+    const c = S.courses.get(courseId);
+    if (!c || s.number == null) { console.warn("[STUDY] addSession: קורס או מספר שיעור חסר", courseId); return; }
+    c.sessionInfo = c.sessionInfo || {};
+    c.sessionInfo[s.number] = Object.assign(c.sessionInfo[s.number] || {}, s);
+  }
+  window.STUDY = { addTopic, addLesson: addTopic, addSession };
 
   /* ---------- שמירה מקומית (התקדמות, טעויות, ערכת צבע) ---------- */
   const store = {
@@ -101,7 +109,7 @@
   const sessionKey = (c, n) => `${c.id}/s/${n}`;
   const sessionHref = (c, n, tab) => `#/c/${encodeURIComponent(c.id)}/s/${n}${tab ? "?tab=" + tab : ""}`;
   const sessionTopics = (c, n) => c.lessons.filter((l) => SESSION_FIELDS.some((f) => (l[f] || []).some((x) => sessOf(x, l).includes(n))));
-  const sessionMeta = (c, n) => (c.sessions && c.sessions[n]) || {};
+  const sessionMeta = (c, n) => Object.assign({}, c.sessions && c.sessions[n], c.sessionInfo && c.sessionInfo[n]);
   const sessChips = (c, item, topic) => sessOf(item, topic).map((n) => `<a class="chip sess" href="${sessionHref(c, n)}">שיעור ${n}</a>`).join(" ");
 
   function allOf(c, field) {
@@ -141,14 +149,14 @@
       if (!sub) html = viewCourse(c, q.get("view"));
       else if (sub === "s") {
         const n = Number(p[3]);
-        html = courseSessions(c).includes(n) ? viewSession(c, n, q.get("tab") || "summary") : viewNotFound();
+        html = courseSessions(c).includes(n) ? viewSession(c, n, q.get("tab") || (sessionMeta(c, n).digest ? "digest" : "summary")) : viewNotFound();
       }
       else if (sub === "l") {
         const l = c.lessons.find((x) => String(x.number) === p[3]);
         html = l ? viewLesson(c, l, q.get("tab") || "summary") : viewNotFound();
       } else if (sub === "terms") html = viewTerms(c);
       else if (sub === "focus") html = viewFocus(c);
-      else if (sub === "quiz") html = viewQuiz(c, q.get("mode") || "all", q.get("lesson"));
+      else if (sub === "quiz") html = viewQuiz(c, q.get("mode") || "all", q.get("lesson"), q.get("s"));
       else if (sub === "cards") html = viewCards(c);
       else html = viewNotFound();
     } else html = viewNotFound();
@@ -360,7 +368,8 @@
     const E = (f) => sessionEntries(c, n, f);
     const secs = E("sections"), terms = E("terms"), emph = E("emphasized"), nis = E("not_in_slides"), forms = E("formulas"), qs = E("questions");
     const tabs = [
-      ["summary", "📄 סיכום"],
+      ...(m.digest ? [["digest", "⭐ תמצית למבחן"]] : []),
+      ["summary", "📄 סיכום מלא"],
       ["terms", `📖 מושגים (${terms.length})`],
       ["focus", `⚠️ חשוב למבחן (${emph.length + nis.length})`],
       ...(forms.length ? [["formulas", `∑ נוסחאות (${forms.length})`]] : []),
@@ -370,7 +379,16 @@
     const byTopic = (entries) => c.lessons.map((l) => [l, entries.filter((e) => e.lesson === l)]).filter(([, a]) => a.length);
 
     let body = "";
-    if (tab === "terms") body = termsList(terms, true);
+    if (tab === "digest" && m.digest) {
+      body = `<div class="digest">
+          <p class="muted small">עמוד אחד לחזרה לפני מבחן. התמצית נכתבה מתוך הסיכום המלא ואינה מחליפה אותו.</p>
+          ${md(m.digest, { headingBase: 2 })}
+        </div>
+        <div class="digest-next">
+          <a class="btn ghost" href="${sessionHref(c, n, "summary")}">📄 לסיכום המלא</a>
+          <a class="btn ghost" href="${sessionHref(c, n, "quiz")}">✍️ לתרגול של השיעור (${qs.length})</a>
+        </div>`;
+    } else if (tab === "terms") body = termsList(terms, true);
     else if (tab === "focus") {
       body = byTopic(emph.concat(nis)).map(([l]) => `<section class="focus-group">
         <h2><a href="${lessonHref(l)}">נושא ${l.number}: ${esc(l.title)}</a></h2>
@@ -484,28 +502,49 @@
               <button class="btn small ghost" data-action="self" data-ok="0">✗ לא ידעתי</button></div>
             </div></div>`;
         }
-        return `<div class="question mc" data-id="${esc(id)}" data-answer="${q.answer}">${head}
-          <div class="options">${q.options.map((o, k) => `<button class="opt" data-action="answer" data-i="${k}">${il(o)}</button>`).join("")}</div>
+        // סדר התשובות מעורבב בכל טעינה, כדי שמיקום התשובה הנכונה לא ייזכר. "אף אחת" / "כל התשובות" נשארות בסוף.
+        const pinned = (o) => /^(אף אחת|אף תשובה|כל התשובות|כל הנ"ל)/.test(String(o).trim());
+        const idx = q.options.map((_, k) => k);
+        const order = shuffle(idx.filter((k) => !pinned(q.options[k]))).concat(idx.filter((k) => pinned(q.options[k])));
+        return `<div class="question mc" data-id="${esc(id)}" data-answer="${order.indexOf(Number(q.answer))}">${head}
+          <div class="options">${order.map((k, pos) => `<button class="opt" data-action="answer" data-i="${pos}">${il(q.options[k])}</button>`).join("")}</div>
           <div class="explain hidden">${q.explanation ? md(q.explanation, { headingBase: 4 }) : ""}</div>
         </div>`;
       }).join("")}</div>`;
   }
 
-  function viewQuiz(c, mode, lessonNum) {
-    let entries = allOf(c, "questions");
+  function viewQuiz(c, mode, lessonNum, sessParam) {
+    const ss = courseSessions(c);
+    const sel = String(sessParam || "").split(",").map(Number).filter((n) => ss.includes(n));
+    const inSel = (e) => !sel.length || sessOf(e.item, e.lesson).some((n) => sel.includes(n));
     const M = mistakes();
-    if (lessonNum) entries = entries.filter((e) => String(e.lesson.number) === lessonNum);
-    if (mode === "mistakes") entries = entries.filter((e) => M[qid(e.lesson, e.i)]);
+    const base = allOf(c, "questions").filter((e) => (!lessonNum || String(e.lesson.number) === lessonNum) && inSel(e));
+    let entries = mode === "mistakes" ? base.filter((e) => M[qid(e.lesson, e.i)]) : base;
     entries = shuffle(entries);
-    const nMist = allOf(c, "questions").filter((e) => M[qid(e.lesson, e.i)]).length;
+    const nMist = base.filter((e) => M[qid(e.lesson, e.i)]).length;
+    const href = (md2, list) => {
+      const p = [];
+      if (md2 === "mistakes") p.push("mode=mistakes");
+      if (list.length) p.push("s=" + list.join(","));
+      return courseHref(c, "quiz") + (p.length ? "?" + p.join("&") : "");
+    };
+    const toggle = (n) => (sel.includes(n) ? sel.filter((x) => x !== n) : sel.concat(n).sort((a, b) => a - b));
+    const upTo = (n) => ss.filter((x) => x <= n);
+    const sessBar = ss.length ? `<div class="sess-filter">
+        <span class="muted small">שיעורים:</span>
+        <a class="chip ${!sel.length ? "on" : ""}" href="${href(mode, [])}">הכול</a>
+        ${ss.map((n) => `<a class="chip ${sel.includes(n) ? "on" : ""}" href="${href(mode, toggle(n))}">שיעור ${n}</a>`).join("")}
+        ${ss.length > 2 ? `<span class="muted small">| מהיר:</span>${ss.slice(1).map((n) => `<a class="chip ghost" href="${href(mode, upTo(n))}">עד שיעור ${n}</a>`).join("")}` : ""}
+      </div>` : "";
     return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["תרגול"]])}
       <h1>✍️ תרגול · ${esc(c.name)}</h1>
       <div class="seg">
-        <a href="${courseHref(c, "quiz")}" class="${mode !== "mistakes" ? "on" : ""}">כל השאלות (מעורבב)</a>
-        <a href="${courseHref(c, "quiz")}?mode=mistakes" class="${mode === "mistakes" ? "on" : ""}">רק שאלות שטעיתי בהן (${nMist})</a>
+        <a href="${href("all", sel)}" class="${mode !== "mistakes" ? "on" : ""}">כל השאלות (מעורבב)</a>
+        <a href="${href("mistakes", sel)}" class="${mode === "mistakes" ? "on" : ""}">רק שאלות שטעיתי בהן (${nMist})</a>
       </div>
-      <p class="muted small">שאלה שטעית בה נשמרת לתרגול חוזר, ויוצאת מהרשימה כשתענה עליה נכון.</p>
-      ${mode === "mistakes" && !entries.length ? empty("אין שאלות שטעית בהן 🎉") : quizBlock(entries, true)}`;
+      ${sessBar}
+      <p class="muted small">${sel.length ? `מוצגות ${entries.length} שאלות מ${sel.length === 1 ? "שיעור " + sel[0] : "שיעורים " + sel.join(", ")}. לחיצה על שיעור מוסיפה או מסירה אותו.` : `מוצגות ${entries.length} שאלות. אפשר לבחור שיעור אחד או כמה.`} שאלה שטעית בה נשמרת לתרגול חוזר, ויוצאת מהרשימה כשתענה עליה נכון.</p>
+      ${!entries.length ? empty(mode === "mistakes" ? "אין שאלות שטעית בהן 🎉" : "אין שאלות בשיעורים שנבחרו.") : quizBlock(entries, true)}`;
   }
 
   /* ---------- כרטיסיות ---------- */

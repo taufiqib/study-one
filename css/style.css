@@ -282,3 +282,13 @@ pre.f { font-size: 1.05rem; text-align: center; }
 .topic-divider { display: flex; gap: 10px; align-items: baseline; margin: 34px 0 6px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-weight: 700; font-size: 1.05rem; }
 .topic-divider span { color: var(--accent); white-space: nowrap; }
 .toc .toc-topic { margin-top: 10px; font-weight: 600; }
+
+/* ---------- תמצית למבחן, וסינון תרגול לפי שיעור ---------- */
+.digest { background: var(--surface); border: 1px solid var(--line); border-inline-start: 4px solid var(--accent); border-radius: 12px; padding: 6px 22px 16px; }
+.digest h2 { font-size: 1.15rem; margin: 22px 0 8px; color: var(--accent); }
+.digest-next { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.sess-filter { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.sess-filter .chip { cursor: pointer; }
+.sess-filter .chip:hover { text-decoration: none; border-color: var(--accent); }
+.sess-filter .chip.on { background: var(--accent); color: #fff; }
+.sess-filter .chip.ghost { background: transparent; border: 1px dashed var(--line); }
