@@ -292,3 +292,57 @@ pre.f { font-size: 1.05rem; text-align: center; }
 .sess-filter .chip:hover { text-decoration: none; border-color: var(--accent); }
 .sess-filter .chip.on { background: var(--accent); color: #fff; }
 .sess-filter .chip.ghost { background: transparent; border: 1px dashed var(--line); }
+
+/* ====================== עיצוב מחדש: מסלול אחד ====================== */
+.tools-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 22px; }
+.lesson-card .lc-body p { margin: 2px 0 0; }
+.more-h { margin-top: 34px; font-size: 1.05rem; color: var(--muted); }
+.more-list { display: grid; gap: 8px; }
+.more-row { display: block; padding: 12px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--text); }
+a.more-row:hover { border-color: var(--accent); text-decoration: none; }
+.more-row b { display: block; }
+.more-row span { color: var(--muted); font-size: .88rem; }
+details.more-row > summary { cursor: pointer; list-style: none; }
+details.more-row > summary::-webkit-details-marker { display: none; }
+.topic-index { margin: 10px 0 2px; padding-inline-start: 22px; display: grid; gap: 6px; }
+
+.tabs.three a { flex: 1; text-align: center; font-size: 1rem; padding: 11px 8px; }
+
+.digest { padding: 14px 22px 16px; }
+.digest-label { font-weight: 700; color: var(--accent); font-size: 1.02rem; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.digest-next { justify-content: center; margin-top: 26px; }
+.full-h { margin: 34px 0 4px; }
+.fold-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
+.fold-bar .muted { flex: 1; min-width: 160px; }
+
+details.sum-section.fold { padding: 0; margin: 8px 0; }
+details.sum-section.fold > summary { cursor: pointer; list-style: none; padding: 13px 18px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 600; font-size: 1.04rem; border-radius: inherit; }
+details.sum-section.fold > summary::-webkit-details-marker { display: none; }
+details.sum-section.fold > summary::before { content: "＋"; color: var(--accent); font-weight: 700; width: 1.1em; flex: none; }
+details.sum-section.fold[open] > summary::before { content: "－"; }
+details.sum-section.fold > summary:hover { background: var(--surface-2); }
+details.sum-section.fold > summary .st { flex: 1; min-width: 60%; }
+details.sum-section.fold[open] > summary { border-bottom: 1px solid var(--line); border-radius: 0; margin-bottom: 4px; position: sticky; top: 58px; background: var(--surface); z-index: 5; }
+details.sum-section.fold[open] { padding: 0 20px 12px; }
+details.sum-section.fold[open] > summary { margin-inline: -20px; padding-inline: 18px; }
+
+.fold-block { margin: 10px 0 18px; border: 1px dashed var(--line); border-radius: 12px; padding: 0 14px; }
+.fold-block > summary { cursor: pointer; padding: 11px 2px; font-weight: 600; color: var(--muted); }
+.fold-block[open] { padding-bottom: 12px; }
+.fold-block.focus-fold > summary { color: var(--warn); }
+.topic-divider { display: block; }
+
+@media (max-width: 860px) {
+  .tools-grid.two { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tool { padding: 11px 12px; }
+  .tool span { display: none; }
+  .lesson-card { padding: 13px 14px; gap: 12px; }
+  .lesson-head { flex-wrap: wrap; gap: 10px; }
+  .digest { padding: 12px 14px 14px; }
+  details.sum-section.fold[open] { padding: 0 14px 10px; }
+  details.sum-section.fold[open] > summary { margin-inline: -14px; padding-inline: 14px; top: 54px; }
+  details.sum-section.fold > summary { padding: 12px 14px; font-size: 1rem; }
+  .tab-body table { display: block; overflow-x: auto; max-width: 100%; }
+  .pager { flex-wrap: wrap; gap: 8px; }
+}
+@media print { details > summary::before { display: none; } .fold-bar, .digest-next { display: none !important; } }
