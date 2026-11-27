@@ -49,6 +49,7 @@ window.STUDY_MANIFEST = {
         2: { title: "מודל 3I, ותחילת תהליך הגיוס" },
         3: { title: "NotebookLM, והמשך תהליך הגיוס" },
         4: { title: "WEF 2025 מול 2026" },
+        5: { title: "בוטים, אוטומציות ואייג'נטים", date: "23.11.2026" },
       },
       files: [
         "data/962/topic-00.js",
@@ -59,6 +60,7 @@ window.STUDY_MANIFEST = {
         "data/962/topic-05.js",
         "data/962/topic-06.js",
         "data/962/topic-07.js",
+        "data/962/topic-08.js",
         "data/962/sessions.js",
       ],
     },

@@ -8,15 +8,20 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
   <link rel="stylesheet" href="css/style.css">
   <script>
-    try { const t = localStorage.getItem("studyhub:theme"); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
+    try { const t = localStorage.getItem("studyhub:theme"); if (t) document.documentElement.dataset.theme = JSON.parse(t);
+      if (localStorage.getItem("studyhub:navClosed") === "true") document.documentElement.classList.add("nav-closed"); } catch (e) {}
   </script>
 </head>
 <body>
   <header class="topbar">
-    <button class="icon-btn menu-btn" data-action="toggle-sidebar" aria-label="תפריט">☰</button>
+    <button class="icon-btn menu-btn" data-action="toggle-sidebar" aria-label="פתיחה וסגירה של התפריט" title="פתיחה וסגירה של התפריט">☰</button>
     <a href="#/" class="brand"><span class="brand-mark">◆</span> <span id="site-title">מערכת לימוד</span></a>
     <div class="search-wrap">
       <input id="global-search" type="search" placeholder="חיפוש בכל החומר… (מושג, נושא, מילה)" autocomplete="off">
+    </div>
+    <div class="bell-wrap">
+      <button id="bell-btn" class="icon-btn" data-action="toggle-bell" aria-label="עדכונים" title="עדכונים" hidden>🔔</button>
+      <div id="bell-panel" class="bell-panel" hidden></div>
     </div>
     <button class="icon-btn" data-action="toggle-theme" aria-label="מצב כהה/בהיר" title="מצב כהה/בהיר">🌓</button>
   </header>

@@ -167,6 +167,8 @@
 
     $("#main").innerHTML = html;
     renderSidebar();
+    renderBell();
+    const bp = $("#bell-panel"); if (bp) bp.hidden = true;
     document.body.classList.remove("sidebar-open");
     const openId = q.get("open");
     const target = openId && document.getElementById(openId);
@@ -245,12 +247,11 @@
         <div class="muted small">${pr.done}/${pr.total} ${pr.unit} נלמדו</div>
       </a>`;
     });
+    if (S.plan) return homeHtml();
     return `<section class="hero">
         <h1>${esc(S.manifest.siteTitle || "מערכת לימוד")}</h1>
         <p class="muted">${esc(S.manifest.subtitle || "בחר קורס כדי להתחיל ללמוד")}</p>
       </section>
-      ${S.plan ? boardHtml() : ""}
-      ${S.plan ? `<h2 class="board-h">הקורסים</h2>` : ""}
       <div class="course-grid">${cards}</div>`;
   }
 
@@ -259,6 +260,7 @@
   const pDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   const today0 = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
   const fmtD = (d) => `${d.getDate()}.${d.getMonth() + 1}`;
+  const MONTHS_HE = ["ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יוני", "יולי", "אוג׳", "ספט׳", "אוק׳", "נוב׳", "דצמ׳"];
   const DAYS_HE = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
   const daysTo = (s) => Math.round((pDate(s) - today0()) / DAY);
   const inWords = (n) => (n === 0 ? "היום" : n === 1 ? "מחר" : n === 2 ? "בעוד יומיים" : `בעוד ${n} ימים`);
@@ -303,22 +305,70 @@
     const us = (S.plan.updates || []).slice(0, limit || undefined);
     return `<ul class="updates">${us.map((u) => `<li><span class="up-date">${fmtD(pDate(u.date))}</span><span>${u.course ? courseTag(u.course) : ""}${esc(u.text)}${u.href ? ` <a href="${u.href}">לפתוח ←</a>` : ""}</span></li>`).join("")}</ul>`;
   }
-  function boardHtml() {
+  function datesListHtml() {
+    const ds = (S.plan.dates || []).filter((d) => !d.date || daysTo(d.date) >= 0)
+      .sort((x, y) => (x.date || "9999").localeCompare(y.date || "9999"));
+    return `<ol class="tl">${ds.map((d) => {
+      const c = S.courses.get(d.course), n = d.date ? daysTo(d.date) : null, dd = d.date && pDate(d.date);
+      const inner = `<span class="tl-badge">${dd ? `<b>${dd.getDate()}</b><i>${MONTHS_HE[dd.getMonth()]}</i>` : `<b>?</b><i>ייקבע</i>`}</span>
+        <span class="tl-body"><b>${esc(d.kind)} · ${esc(c ? c.name : d.course)}</b>
+          <span class="muted small">${dd ? `יום ${DAYS_HE[dd.getDay()]}${d.time ? ", " + esc(d.time) : ""}` : esc(d.note || "")}</span></span>
+        <span class="tl-in ${n != null && n <= 7 ? "soon" : ""}">${n == null ? "" : inWords(n)}</span>`;
+      return `<li class="c${c ? c.color % 6 : 0}">${d.href ? `<a class="tl-row" href="${d.href}">${inner}</a>` : `<div class="tl-row">${inner}</div>`}</li>`;
+    }).join("")}</ol>`;
+  }
+  function homeHtml() {
     const ws = S.plan.weeks || [], i = currentWeekIdx(), w = ws[i];
     const notYet = w && pDate(w.start) > today0();
     const ts = (w && w.tasks) || [], D = tasksDone(), nDone = ts.filter((t) => D[t.id]).length;
-    return `<section class="board">
-      <h2 class="board-h">מה קרוב</h2>
-      <div class="dates-row">${datesHtml()}</div>
-      ${w ? `<div class="board-box">
-        <div class="board-top"><div><h2>המשימות של השבוע</h2>
-          <div class="muted small">${notYet ? "מתחיל ביום ראשון · " : ""}${weekRange(w)} · ${esc(w.title)}</div></div>
-          ${ts.length ? `<span class="tk-count">${nDone}/${ts.length} בוצעו</span>` : ""}</div>
-        ${tasksHtml(w)}
-        <div class="board-foot"><a href="#/plan">התוכנית המלאה עד המבחנים ←</a></div>
-      </div>` : ""}
-      ${(S.plan.updates || []).length ? `<div class="board-box"><h2>עדכונים</h2>${updatesHtml(4)}</div>` : ""}
-    </section>`;
+    const pct = ts.length ? Math.round((nDone / ts.length) * 100) : 0;
+    const t = today0();
+    const next = (S.plan.dates || []).filter((d) => d.date && daysTo(d.date) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
+    const nc = next && S.courses.get(next.course), nd = next && daysTo(next.date);
+    const R = 26, C = 2 * Math.PI * R;
+    let tiles = "", totDone = 0, totAll = 0;
+    S.courses.forEach((c) => {
+      const pr = courseProgress(c);
+      totDone += pr.done; totAll += pr.total;
+      const ev = (S.plan.dates || []).filter((d) => d.course === c.id && d.date && daysTo(d.date) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
+      tiles += `<a class="ctile c${c.color % 6}" href="${courseHref(c)}">
+        <span class="ctile-top"><span class="ctile-icon">${esc(c.icon || "📘")}</span><b>${esc(c.name)}</b></span>
+        <span class="ctile-prog"><span class="bar"><span style="width:${pr.pct}%"></span></span><span class="muted small">${pr.done}/${pr.total} ${pr.unit}</span></span>
+        ${ev ? `<span class="ctile-ev">${esc(ev.kind)} ${fmtD(pDate(ev.date))} · ${inWords(daysTo(ev.date))}</span>` : ""}</a>`;
+    });
+    return `<div class="ctiles">${tiles}</div>
+      <section class="home-hero">
+        <div class="hh-main">
+          <div class="hh-day">תמונת מצב · יום ${DAYS_HE[t.getDay()]}, ${fmtD(t)}${w ? ` · שבוע ${i + 1} מתוך ${ws.length}` : ""}</div>
+          <h1>${w ? esc(w.title) : esc(S.manifest.siteTitle || "")}</h1>
+          ${w ? `<div class="hh-sub">${notYet ? "מתחיל ביום ראשון · " : ""}${weekRange(w)}</div>` : ""}
+        </div>
+        <div class="hh-side">
+          ${next ? `<a class="hh-stat" ${next.href ? `href="${next.href}"` : ""}>
+            <span class="hh-num">${nd}</span>
+            <span class="hh-lbl">${nd === 1 ? "יום" : "ימים"} ל${esc(next.kind)}<br><b>${esc(nc ? nc.name : "")}</b></span></a>` : ""}
+          ${ts.length ? `<div class="hh-stat">
+            <svg class="ring" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><circle cx="32" cy="32" r="${R}" class="ring-bg"/><circle cx="32" cy="32" r="${R}" class="ring-fg" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">${nDone}/${ts.length}</text></svg>
+            <span class="hh-lbl">משימות<br><b>בוצעו השבוע</b></span></div>` : ""}
+          <div class="hh-stat"><span class="hh-num">${totDone}<small>/${totAll}</small></span>
+            <span class="hh-lbl">שיעורים<br><b>סימנתי כנלמדו</b></span></div>
+        </div>
+      </section>
+      ${w ? `<div class="board-box home-tasks" id="week">
+        <div class="board-top"><h2>המשימות שלי השבוע</h2>${ts.length ? `<span class="tk-count">${nDone}/${ts.length} בוצעו</span>` : ""}</div>
+        ${tasksHtml(w) || `<p class="muted small">המשימות ייקבעו בתחילת השבוע.</p>`}
+        <div class="board-foot"><a href="#/plan">התוכנית המלאה והתאריכים ←</a></div>
+      </div>` : ""}`;
+  }
+  /* ---------- פעמון העדכונים ---------- */
+  function renderBell() {
+    const btn = $("#bell-btn"), panel = $("#bell-panel");
+    if (!btn || !S.plan) { if (btn) btn.hidden = true; return; }
+    const us = S.plan.updates || [], seen = store.get("updSeen", 0);
+    const n = Math.max(0, us.length - seen);
+    btn.hidden = false;
+    btn.innerHTML = `🔔${n ? `<span class="bell-badge">${n}</span>` : ""}`;
+    panel.innerHTML = `<div class="bell-head"><b>עדכונים</b><a href="#/plan" data-action="close-bell">לכל העדכונים ←</a></div>${updatesHtml(6)}`;
   }
   function viewPlan() {
     const ws = S.plan.weeks || [], cur = currentWeekIdx();
@@ -723,6 +773,8 @@
 
   function onClick(e) {
     const el = e.target.closest("[data-action]");
+    const bp0 = $("#bell-panel");
+    if (bp0 && !bp0.hidden && !e.target.closest("#bell-panel") && !(el && el.dataset.action === "toggle-bell")) bp0.hidden = true;
     if (!el) return;
     const a = el.dataset.action;
 
@@ -733,12 +785,23 @@
       document.documentElement.dataset.theme = nxt;
       store.set("theme", nxt);
     } else if (a === "toggle-sidebar") {
-      document.body.classList.toggle("sidebar-open");
+      if (matchMedia("(max-width: 860px)").matches) document.body.classList.toggle("sidebar-open");
+      else {
+        const off = !document.documentElement.classList.contains("nav-closed");
+        document.documentElement.classList.toggle("nav-closed", off);
+        store.set("navClosed", off);
+      }
     } else if (a === "toggle-learned") {
       const L = learned();
       if (L[el.dataset.key]) delete L[el.dataset.key]; else L[el.dataset.key] = true;
       store.set("learned", L);
       route();
+    } else if (a === "toggle-bell") {
+      const bp = $("#bell-panel");
+      bp.hidden = !bp.hidden;
+      if (!bp.hidden) { store.set("updSeen", (S.plan.updates || []).length); const bd = $(".bell-badge"); if (bd) bd.remove(); }
+    } else if (a === "close-bell") {
+      $("#bell-panel").hidden = true;
     } else if (a === "toggle-task") {
       const D = tasksDone();
       if (D[el.dataset.id]) delete D[el.dataset.id]; else D[el.dataset.id] = true;

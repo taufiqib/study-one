@@ -385,3 +385,105 @@ ul.updates li:first-child { border-top: 0; }
   .date-card { padding: 8px 10px 10px; }
 }
 @media print { .tk-check, .tk-go, .board-foot { display: none; } }
+
+/* ===== דף הבית החדש ===== */
+.home-hero { display: flex; gap: 24px; justify-content: space-between; align-items: stretch; flex-wrap: wrap;
+  background: linear-gradient(135deg, #2f3fa8 0%, #5b3fc4 55%, #8a3fb8 100%); color: #fff;
+  border-radius: 22px; padding: 26px 28px; box-shadow: 0 10px 30px rgba(59, 63, 180, .25); position: relative; overflow: hidden; }
+.home-hero::after { content: ""; position: absolute; inset-inline-start: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%; background: rgba(255,255,255,.08); pointer-events: none; }
+.hh-main { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 6px; position: relative; z-index: 1; }
+.hh-day { font-size: .88rem; font-weight: 600; opacity: .85; letter-spacing: .01em; }
+.home-hero h1 { color: #fff; font-size: clamp(1.45rem, 2.6vw, 1.95rem); line-height: 1.25; margin: 0; }
+.hh-sub { opacity: .85; font-size: .95rem; }
+.hh-btn { align-self: flex-start; margin-top: 10px; background: #fff; color: #3a35a8; font-weight: 700; padding: 8px 18px; border-radius: 99px; }
+.hh-btn:hover { text-decoration: none; background: #f0efff; }
+.hh-side { display: flex; gap: 12px; align-items: center; position: relative; z-index: 1; flex-wrap: wrap; }
+.hh-stat { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); border-radius: 16px; padding: 12px 16px; color: #fff; backdrop-filter: blur(4px); }
+a.hh-stat:hover { text-decoration: none; background: rgba(255,255,255,.2); }
+.hh-num { font-size: 2.6rem; font-weight: 800; line-height: 1; }
+.hh-lbl { font-size: .85rem; line-height: 1.35; opacity: .95; }
+.hh-lbl b { font-size: .95rem; }
+.ring-bg { fill: none; stroke: rgba(255,255,255,.25); stroke-width: 7; }
+.ring-fg { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .4s; }
+.ring text { fill: #fff; font-size: 15px; font-weight: 800; font-family: inherit; }
+
+.ctiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 4px; }
+.ctile { display: flex; flex-direction: column; gap: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 14px 12px; color: var(--text); position: relative; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.ctile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--cc); }
+.ctile:hover { text-decoration: none; transform: translateY(-2px); box-shadow: var(--shadow); }
+.ctile-icon { font-size: 1.5rem; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--cc) 12%, transparent); }
+.ctile b { font-size: .98rem; line-height: 1.3; min-height: 2.6em; }
+.ctile .bar { display: block; height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.ctile .bar > span { display: block; height: 100%; background: var(--cc); border-radius: 99px; }
+
+.home-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.home-cols .board-box { border-radius: 18px; }
+.home-cols .board-box h2 { font-size: 1.12rem; }
+.home-b .board-box { padding: 16px; }
+ol.tl { list-style: none; margin: 10px 0 0; padding: 0; }
+ol.tl li + li { border-top: 1px solid var(--line); }
+.tl-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; color: var(--text); }
+a.tl-row:hover { text-decoration: none; }
+a.tl-row:hover .tl-body b { color: var(--accent); }
+.tl-badge { flex: none; width: 46px; height: 46px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; background: color-mix(in srgb, var(--cc) 13%, transparent); color: var(--cc); }
+.tl-badge b { font-size: 1.15rem; font-weight: 800; }
+.tl-badge i { font-style: normal; font-size: .68rem; font-weight: 600; }
+.tl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tl-body b { font-size: .9rem; line-height: 1.3; }
+.tl-in { flex: none; font-size: .74rem; font-weight: 700; color: var(--muted); background: var(--surface-2); border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
+.tl-in.soon { background: var(--warn-soft); color: var(--warn); }
+.tl-in:empty { display: none; }
+@media (max-width: 1100px) { .home-cols { grid-template-columns: 1fr; } }
+@media (max-width: 860px) {
+  .home-hero { padding: 20px 18px; border-radius: 18px; }
+  .hh-side { width: 100%; }
+  .hh-stat { flex: 1 1 140px; padding: 10px 12px; }
+  .hh-num { font-size: 2.1rem; }
+  .ctiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ctile b { min-height: 0; }
+}
+@media print { .home-hero { background: none; color: #000; box-shadow: none; } .home-hero h1 { color: #000; } .hh-btn { display: none; } }
+
+/* ===== דף הבית: רקעים, לוח הקורסים, פעמון ===== */
+:root { --bg: #eef2f8; --surface-2: #e9edf5; --line: #dde3ee;
+  --page-bg: radial-gradient(1100px 520px at 100% -10%, #dbe7ff 0%, transparent 60%), radial-gradient(900px 480px at -10% 10%, #d9f3ee 0%, transparent 55%), #eef2f8;
+  --hero-bg: linear-gradient(120deg, #0f1f44 0%, #173a6b 55%, #0f6b78 100%); }
+[data-theme="dark"] { --bg: #0f1218; --surface: #181c25; --surface-2: #212633; --line: #2b3140;
+  --page-bg: radial-gradient(1100px 520px at 100% -10%, #18264a 0%, transparent 60%), radial-gradient(900px 480px at -10% 10%, #0f2f33 0%, transparent 55%), #0f1218;
+  --hero-bg: linear-gradient(120deg, #101a36 0%, #16335e 55%, #0d5560 100%); }
+body { background: var(--page-bg); background-attachment: fixed; }
+.home-hero { background: var(--hero-bg); box-shadow: 0 10px 30px rgba(15, 31, 68, .22); padding: 22px 26px; margin: 14px 0; align-items: center; }
+.home-hero h1 { font-size: clamp(1.25rem, 2.2vw, 1.6rem); }
+.hh-num small { font-size: 1.1rem; font-weight: 600; opacity: .8; }
+.hh-stat { padding: 10px 14px; }
+.hh-num { font-size: 2.2rem; }
+.ctiles { margin: 0; }
+.ctile { box-shadow: 0 1px 2px rgba(15,31,68,.04), 0 6px 18px rgba(15,31,68,.06); border-color: transparent; }
+.ctile-top { display: flex; justify-content: space-between; align-items: center; }
+.ctile-pct { font-weight: 800; font-size: 1.15rem; color: var(--cc); }
+.ctile-ev { margin-top: 4px; font-size: .76rem; font-weight: 700; color: var(--cc); background: color-mix(in srgb, var(--cc) 10%, transparent); border-radius: 8px; padding: 3px 8px; align-self: flex-start; }
+.home-tasks { border-radius: 18px; margin-top: 0; }
+.bell-wrap { position: relative; }
+#bell-btn { position: relative; }
+.bell-badge { position: absolute; top: -4px; inset-inline-start: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: #e03131; color: #fff; font-size: .7rem; font-weight: 800; display: grid; place-items: center; line-height: 1; }
+.bell-panel { position: absolute; top: calc(100% + 10px); inset-inline-end: 0; width: min(380px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 48px rgba(0,0,0,.18); padding: 14px 16px; z-index: 60; }
+.bell-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.bell-head a { font-size: .85rem; font-weight: 600; }
+@media (max-width: 860px) { .bell-panel { position: fixed; top: 62px; inset-inline: 12px; width: auto; } .hh-stat { flex: 1 1 100px; flex-direction: column; text-align: center; gap: 4px; } .hh-lbl br { display: none; } .hh-lbl b { display: block; } }
+
+/* ===== תפריט צד נפתח ונסגר, ואריחי קורס קטנים ===== */
+.menu-btn { display: inline-block; }
+@media (min-width: 861px) {
+  .nav-closed .layout { grid-template-columns: 1fr; }
+  .nav-closed .sidebar { display: none; }
+  .nav-closed .main { margin-inline: auto; max-width: 1040px; }
+}
+.ctile { padding: 10px 12px; gap: 6px; border-radius: 14px; }
+.ctile::before { height: 3px; }
+.ctile-top { justify-content: flex-start; gap: 9px; }
+.ctile-icon { font-size: 1.1rem; width: 32px; height: 32px; border-radius: 9px; flex: none; }
+.ctile b { font-size: .88rem; min-height: 0; line-height: 1.25; }
+.ctile-prog { display: flex; align-items: center; gap: 8px; }
+.ctile-prog .bar { flex: 1; height: 5px; }
+.ctile-ev { margin-top: 0; font-size: .7rem; padding: 2px 7px; }
+.ctiles { gap: 10px; }
