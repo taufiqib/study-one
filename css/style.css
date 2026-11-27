@@ -487,3 +487,12 @@ body { background: var(--page-bg); background-attachment: fixed; }
 .ctile-prog .bar { flex: 1; height: 5px; }
 .ctile-ev { margin-top: 0; font-size: .7rem; padding: 2px 7px; }
 .ctiles { gap: 10px; }
+
+/* ===== הסבר בפשטות ===== */
+.simple-box { background: linear-gradient(135deg, #fff8e6 0%, #fff3d6 100%); border: 1px solid #f0dca8; border-inline-start: 5px solid #f2a900; border-radius: 14px; padding: 14px 22px 10px; margin: 0 0 16px; font-size: 1.04rem; line-height: 1.75; }
+.simple-label { font-weight: 800; color: #8a5a00; font-size: 1.02rem; padding-bottom: 6px; }
+.simple-box h3 { font-size: 1.02rem; margin: 14px 0 4px; color: #8a5a00; }
+.simple-box p { margin: 6px 0 10px; }
+[data-theme="dark"] .simple-box { background: linear-gradient(135deg, #2b2412 0%, #2f2610 100%); border-color: #5c4a17; border-inline-start-color: #f2a900; }
+[data-theme="dark"] .simple-label, [data-theme="dark"] .simple-box h3 { color: #ffd166; }
+@media (max-width: 860px) { .simple-box { padding: 12px 14px 8px; font-size: 1rem; } }

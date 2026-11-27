@@ -39,6 +39,8 @@
     c.sessionInfo = c.sessionInfo || {};
     c.sessionInfo[s.number] = Object.assign(c.sessionInfo[s.number] || {}, s);
   }
+  // הסבר בפשטות, לפני התמצית: STUDY.addSession("962", { number: 1, simple: `...` }). מספר 0 = הסבר על הקורס כולו.
+  const simpleBox = (text, label) => `<div class="simple-box"><div class="simple-label">${label}</div>${md(text, { headingBase: 3 })}</div>`;
   function setPlan(p) { S.plan = p; }
   window.STUDY = { addTopic, addLesson: addTopic, addSession, setPlan };
 
@@ -412,7 +414,7 @@
         ${L[sessionKey(c, n)] ? '<div class="lc-ok">✓</div>' : ""}
       </a>`;
     };
-    const head = `${crumbs([["דף הבית", "#/"], [c.name]])}
+    let head = `${crumbs([["דף הבית", "#/"], [c.name]])}
       <header class="page-head c${c.color % 6}">
         <div><h1>${esc(c.icon || "📘")} ${esc(c.name)}</h1>
         ${c.lecturer ? `<div class="muted">${esc(c.lecturer)}</div>` : ""}</div>
@@ -422,6 +424,9 @@
         <a href="${courseHref(c, "terms")}" class="tool"><b>📖 מילון מושגים</b><span>${allOf(c, "terms").length} מושגים, עם כרטיסיות לשינון</span></a>
         <a href="${courseHref(c, "quiz")}" class="tool"><b>✍️ תרגול</b><span>${allOf(c, "questions").length} שאלות, לפי שיעור או הכול</span></a>
       </div>`;
+    const intro = ((c.sessionInfo || {})[0] || {}).simple;
+    const headBase = head;
+    head = headBase + (intro ? simpleBox(intro, "💡 בפשטות: על מה הקורס הזה, ומה למדנו עד עכשיו") : "");
     if (!c.lessons.length) return head + empty("עדיין אין חומר בקורס הזה.");
     if (!ss.length) return head + `<h2>נושאי הקורס</h2><div class="lesson-list">${c.lessons.map(topicCard).join("")}</div>`;
 
@@ -530,6 +535,7 @@
     if (tab === "terms") body = formulasHtml(forms.map((e) => e.item)) + termsList(terms, false);
     else if (tab === "quiz") body = quizBlock(qs, false);
     else {
+      if (m.simple) body += simpleBox(m.simple, "💡 קודם כול, בפשטות: על מה השיעור הזה");
       if (m.digest) body += `<div class="digest">
           <div class="digest-label">⭐ התמצית: מה חייבים לדעת מהשיעור</div>
           ${md(m.digest, { headingBase: 2 })}
