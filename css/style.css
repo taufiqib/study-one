@@ -346,3 +346,42 @@ details.sum-section.fold[open] > summary { margin-inline: -20px; padding-inline:
   .pager { flex-wrap: wrap; gap: 8px; }
 }
 @media print { details > summary::before { display: none; } .fold-bar, .digest-next { display: none !important; } }
+
+/* ===== לוח עדכונים ומשימות שבועיות ===== */
+.board { margin-bottom: 26px; }
+.board-h { font-size: 1.05rem; color: var(--muted); font-weight: 700; margin: 22px 0 10px; }
+.dates-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; }
+.date-card { display: block; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--cc, var(--accent)); border-radius: 12px; padding: 10px 14px 12px; color: var(--text); }
+a.date-card:hover { text-decoration: none; box-shadow: var(--shadow); }
+.dt-when { font-size: 1.15rem; font-weight: 800; color: var(--cc, var(--accent)); }
+.dt-when.soon { color: var(--warn); }
+.board-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; margin-top: 14px; box-shadow: var(--shadow); }
+.board-box h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.board-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.tk-count { background: var(--ok-soft); color: var(--ok); font-weight: 700; font-size: .85rem; padding: 3px 12px; border-radius: 99px; white-space: nowrap; }
+.tk-group { display: flex; gap: 10px; align-items: baseline; margin: 16px 0 6px; }
+ol.tasks { list-style: none; margin: 0; padding: 0; }
+.task { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+.tk-check { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--line); background: var(--surface); color: #fff; font-weight: 800; font-size: 1rem; cursor: pointer; line-height: 1; font-family: inherit; }
+.tk-check:hover { border-color: var(--ok); }
+.task.done .tk-check { background: var(--ok); border-color: var(--ok); }
+.task.done .tk-text { color: var(--muted); text-decoration: line-through; }
+.tk-body { flex: 1; min-width: 0; }
+.tk-course { display: inline-block; font-size: .74rem; font-weight: 700; color: var(--cc, var(--accent)); border: 1px solid var(--cc, var(--accent)); border-radius: 99px; padding: 0 8px; margin-inline-end: 8px; vertical-align: middle; white-space: nowrap; }
+.tk-meta { display: flex; gap: 14px; align-items: baseline; margin-top: 2px; }
+.tk-go { font-weight: 600; font-size: .9rem; }
+.tk-note { margin: 12px 0 0; }
+.board-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; }
+ul.updates { list-style: none; margin: 8px 0 0; padding: 0; }
+ul.updates li { display: flex; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+ul.updates li:first-child { border-top: 0; }
+.up-date { flex: none; width: 3.2em; color: var(--muted); font-size: .85rem; font-weight: 600; padding-top: 2px; }
+.plan-week .pw-range { color: var(--muted); font-weight: 500; font-size: .9rem; min-width: 6.5em; }
+.plan-week .chip.on { background: var(--accent); color: #fff; border-color: transparent; }
+.plan-week .fold-body { padding-top: 2px; }
+@media (max-width: 860px) {
+  .dates-row { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .board-box { padding: 14px; }
+  .date-card { padding: 8px 10px 10px; }
+}
+@media print { .tk-check, .tk-go, .board-foot { display: none; } }

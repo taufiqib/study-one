@@ -39,7 +39,8 @@
     c.sessionInfo = c.sessionInfo || {};
     c.sessionInfo[s.number] = Object.assign(c.sessionInfo[s.number] || {}, s);
   }
-  window.STUDY = { addTopic, addLesson: addTopic, addSession };
+  function setPlan(p) { S.plan = p; }
+  window.STUDY = { addTopic, addLesson: addTopic, addSession, setPlan };
 
   /* ---------- שמירה מקומית (התקדמות, טעויות, ערכת צבע) ---------- */
   const store = {
@@ -70,6 +71,7 @@
     // טוענים לפי הסדר כדי שנושאים בלי מספר יקבלו מספור עקבי
     for (const c of m.courses) for (const f of c.files || []) await loadScript(f);
     S.courses.forEach((c) => c.lessons.sort((a, b) => a.number - b.number));
+    for (const f of m.extra || []) await loadScript(f);
 
     window.addEventListener("hashchange", route);
     document.addEventListener("click", onClick);
@@ -142,6 +144,7 @@
     let html;
 
     if (!p.length) html = viewHome();
+    else if (p[0] === "plan" && S.plan) html = viewPlan();
     else if (p[0] === "search") html = viewSearch(q.get("q") || "");
     else if (p[0] === "c" && S.courses.has(p[1])) {
       const c = S.courses.get(p[1]);
@@ -191,7 +194,7 @@
   function renderSidebar() {
     const h = location.hash;
     const L = learned();
-    let html = `<a class="side-home ${h === "" || h === "#/" ? "active" : ""}" href="#/">🏠 כל הקורסים</a>`;
+    let html = `<a class="side-home ${h === "" || h === "#/" ? "active" : ""}" href="#/">🏠 דף הבית</a>`;
     S.courses.forEach((c) => {
       const open = h.startsWith(`#/c/${encodeURIComponent(c.id)}`);
       html += `<div class="side-course ${open ? "open" : ""}">
@@ -246,7 +249,88 @@
         <h1>${esc(S.manifest.siteTitle || "מערכת לימוד")}</h1>
         <p class="muted">${esc(S.manifest.subtitle || "בחר קורס כדי להתחיל ללמוד")}</p>
       </section>
+      ${S.plan ? boardHtml() : ""}
+      ${S.plan ? `<h2 class="board-h">הקורסים</h2>` : ""}
       <div class="course-grid">${cards}</div>`;
+  }
+
+  /* ---------- לוח עדכונים ומשימות שבועיות ---------- */
+  const DAY = 86400000;
+  const pDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const today0 = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+  const fmtD = (d) => `${d.getDate()}.${d.getMonth() + 1}`;
+  const DAYS_HE = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+  const daysTo = (s) => Math.round((pDate(s) - today0()) / DAY);
+  const inWords = (n) => (n === 0 ? "היום" : n === 1 ? "מחר" : n === 2 ? "בעוד יומיים" : `בעוד ${n} ימים`);
+  const weekRange = (w) => `${fmtD(pDate(w.start))} עד ${fmtD(new Date(pDate(w.start).getTime() + 6 * DAY + 3600000))}`;
+  const tasksDone = () => store.get("tasks", {});
+  function currentWeekIdx() {
+    const ws = S.plan.weeks || [], t = today0();
+    let idx = 0;
+    ws.forEach((w, i) => { if (pDate(w.start) <= t) idx = i; });
+    return idx;
+  }
+  const courseTag = (id) => { const c = S.courses.get(id); return c ? `<span class="tk-course c${c.color % 6}">${esc(c.name)}</span>` : ""; };
+  function tasksHtml(w) {
+    const D = tasksDone();
+    const row = (t) => `<li class="task ${D[t.id] ? "done" : ""}">
+        <button class="tk-check" data-action="toggle-task" data-id="${esc(t.id)}" aria-pressed="${D[t.id] ? "true" : "false"}" aria-label="סימון המשימה כבוצעה">${D[t.id] ? "✓" : ""}</button>
+        <div class="tk-body">${courseTag(t.course)}<span class="tk-text">${esc(t.text)}</span>
+          <div class="tk-meta">${t.min ? `<span class="muted small">כ-${t.min} דקות</span>` : ""}${t.href ? `<a class="tk-go" href="${t.href}">לפתוח ←</a>` : ""}</div></div>
+      </li>`;
+    const ts = w.tasks || [];
+    const must = ts.filter((t) => t.must), rest = ts.filter((t) => !t.must);
+    const sum = (a) => a.reduce((x, t) => x + (t.min || 0), 0);
+    let h = "";
+    if (must.length) h += `<div class="tk-group"><b>חובה השבוע</b><span class="muted small">כ-${sum(must)} דקות</span></div><ol class="tasks">${must.map(row).join("")}</ol>`;
+    if (rest.length) h += `<div class="tk-group"><b>אם נשאר זמן</b><span class="muted small">כ-${sum(rest)} דקות</span></div><ol class="tasks">${rest.map(row).join("")}</ol>`;
+    if (w.note) h += `<p class="muted small tk-note">${esc(w.note)}</p>`;
+    return h;
+  }
+  function datesHtml() {
+    const ds = (S.plan.dates || []).filter((d) => !d.date || daysTo(d.date) >= 0)
+      .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+    return ds.map((d) => {
+      const c = S.courses.get(d.course), n = d.date ? daysTo(d.date) : null;
+      const inner = `<div class="dt-when ${n != null && n <= 7 ? "soon" : ""}">${n == null ? "התאריך ייקבע" : inWords(n)}</div>
+        <b>${esc(d.kind)}: ${esc(c ? c.name : d.course)}</b>
+        <div class="muted small">${d.date ? `יום ${DAYS_HE[pDate(d.date).getDay()]}, ${fmtD(pDate(d.date))}.${pDate(d.date).getFullYear()}${d.time ? ", " + esc(d.time) : ""}` : ""}</div>
+        ${d.note ? `<div class="muted small">${esc(d.note)}</div>` : ""}`;
+      return d.href ? `<a class="date-card c${c ? c.color % 6 : 0}" href="${d.href}">${inner}</a>` : `<div class="date-card c${c ? c.color % 6 : 0}">${inner}</div>`;
+    }).join("");
+  }
+  function updatesHtml(limit) {
+    const us = (S.plan.updates || []).slice(0, limit || undefined);
+    return `<ul class="updates">${us.map((u) => `<li><span class="up-date">${fmtD(pDate(u.date))}</span><span>${u.course ? courseTag(u.course) : ""}${esc(u.text)}${u.href ? ` <a href="${u.href}">לפתוח ←</a>` : ""}</span></li>`).join("")}</ul>`;
+  }
+  function boardHtml() {
+    const ws = S.plan.weeks || [], i = currentWeekIdx(), w = ws[i];
+    const notYet = w && pDate(w.start) > today0();
+    const ts = (w && w.tasks) || [], D = tasksDone(), nDone = ts.filter((t) => D[t.id]).length;
+    return `<section class="board">
+      <h2 class="board-h">מה קרוב</h2>
+      <div class="dates-row">${datesHtml()}</div>
+      ${w ? `<div class="board-box">
+        <div class="board-top"><div><h2>המשימות של השבוע</h2>
+          <div class="muted small">${notYet ? "מתחיל ביום ראשון · " : ""}${weekRange(w)} · ${esc(w.title)}</div></div>
+          ${ts.length ? `<span class="tk-count">${nDone}/${ts.length} בוצעו</span>` : ""}</div>
+        ${tasksHtml(w)}
+        <div class="board-foot"><a href="#/plan">התוכנית המלאה עד המבחנים ←</a></div>
+      </div>` : ""}
+      ${(S.plan.updates || []).length ? `<div class="board-box"><h2>עדכונים</h2>${updatesHtml(4)}</div>` : ""}
+    </section>`;
+  }
+  function viewPlan() {
+    const ws = S.plan.weeks || [], cur = currentWeekIdx();
+    return `${crumbs([["דף הבית", "#/"], ["התוכנית המלאה"]])}
+      <header class="page-head"><div><h1>התוכנית עד המבחנים</h1>
+        ${S.plan.budget ? `<p class="muted">${esc(S.plan.budget)}</p>` : ""}</div></header>
+      <h2 class="board-h">תאריכים</h2><div class="dates-row">${datesHtml()}</div>
+      <h2 class="board-h">שבוע אחרי שבוע</h2>
+      ${ws.map((w, i) => `<details class="sum-section fold plan-week" ${i === cur ? "open" : ""}>
+        <summary><span class="pw-range">${weekRange(w)}</span> ${esc(w.title)}${i === cur ? ` <span class="chip on">השבוע</span>` : i < cur ? ` <span class="chip">עבר</span>` : ""}</summary>
+        <div class="fold-body">${tasksHtml(w) || `<p class="muted small">המשימות ייקבעו בתחילת השבוע.</p>`}</div></details>`).join("")}
+      <h2 class="board-h">כל העדכונים</h2><div class="board-box">${updatesHtml()}</div>`;
   }
 
   /* ---------- דף קורס ---------- */
@@ -278,7 +362,7 @@
         ${L[sessionKey(c, n)] ? '<div class="lc-ok">✓</div>' : ""}
       </a>`;
     };
-    const head = `${crumbs([["כל הקורסים", "#/"], [c.name]])}
+    const head = `${crumbs([["דף הבית", "#/"], [c.name]])}
       <header class="page-head c${c.color % 6}">
         <div><h1>${esc(c.icon || "📘")} ${esc(c.name)}</h1>
         ${c.lecturer ? `<div class="muted">${esc(c.lecturer)}</div>` : ""}</div>
@@ -311,7 +395,7 @@
   function viewPending(c) {
     const pend = pendingSections(c);
     const groups = c.lessons.map((l) => [l, pend.filter((e) => e.lesson === l)]).filter(([, a]) => a.length);
-    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["עוד לא נלמד"]])}
+    return `${crumbs([["דף הבית", "#/"], [c.name, courseHref(c)], ["עוד לא נלמד"]])}
       <h1>🕓 חומר מהמצגות שעוד לא נלמד</h1>
       <p class="muted">החלקים האלה מופיעים במצגות של הקורס, אבל עוד לא נלמדו בכיתה. מופיע כאן רק מה שכתוב בשקפים. כשיילמדו, הם יעברו לשיעור המתאים עם ההסברים מהכיתה.</p>
       ${groups.map(([l, a]) => `<div class="topic-divider"><span>נושא</span><a href="${lessonHref(l)}">${esc(l.title)}</a></div>
@@ -366,7 +450,7 @@
       if (!l.sections.length && !l.overview) body += empty("אין עדיין סיכום לנושא הזה.");
     }
 
-    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], [l.title]])}
+    return `${crumbs([["דף הבית", "#/"], [c.name, courseHref(c)], [l.title]])}
       <header class="lesson-head">
         <div>
           <div class="muted small">${ss.length ? (l.number === 0 ? "מידע" : "נושא לחזרה") : "נושא " + l.number}${l.lessons ? " · " + esc(l.lessons) : ""}</div>
@@ -410,7 +494,7 @@
       body += `<div class="digest-next"><a class="btn" href="${sessionHref(c, n, "quiz")}">✍️ לתרגול של השיעור (${qs.length} שאלות)</a></div>`;
     }
 
-    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], [`שיעור ${n}`]])}
+    return `${crumbs([["דף הבית", "#/"], [c.name, courseHref(c)], [`שיעור ${n}`]])}
       <header class="lesson-head">
         <div>
           <div class="muted small">שיעור ${n}${m.date ? " · " + esc(m.date) : ""}</div>
@@ -474,7 +558,7 @@
 
   function viewTerms(c) {
     const entries = allOf(c, "terms").sort((a, b) => a.item.term.localeCompare(b.item.term, "he"));
-    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["מילון מושגים"]])}
+    return `${crumbs([["דף הבית", "#/"], [c.name, courseHref(c)], ["מילון מושגים"]])}
       <h1>📖 מילון מושגים · ${esc(c.name)}</h1>
       <p class="muted">${entries.length} מושגים מכל הקורס, בסדר אלפביתי. <a class="btn small ghost" href="${courseHref(c, "cards")}">🃏 לשינון בכרטיסיות</a></p>
       ${termsList(entries, true)}`;
@@ -489,7 +573,7 @@
           ${l.emphasized.map((e) => focusItem(e)).join("")}
           ${l.not_in_slides.map((e) => focusItem(e, "lecture")).join("")}
         </div></section>`).join("");
-    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["המרצה הדגיש"]])}
+    return `${crumbs([["דף הבית", "#/"], [c.name, courseHref(c)], ["המרצה הדגיש"]])}
       <h1>⚠️ המרצה הדגיש · ${esc(c.name)}</h1>
       <p class="muted">כל מה שהמרצה ציין כחשוב או כ"יופיע במבחן" (כתום), ודברים שנאמרו בהרצאה ולא מופיעים בשקפים (כחול).</p>
       ${body || empty("עדיין אין נקודות מודגשות.")}`;
@@ -547,7 +631,7 @@
         ${ss.map((n) => `<a class="chip ${sel.includes(n) ? "on" : ""}" href="${href(mode, toggle(n))}">שיעור ${n}</a>`).join("")}
         ${ss.length > 2 ? `<span class="muted small">| מהיר:</span>${ss.slice(1).map((n) => `<a class="chip ghost" href="${href(mode, upTo(n))}">עד שיעור ${n}</a>`).join("")}` : ""}
       </div>` : "";
-    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["תרגול"]])}
+    return `${crumbs([["דף הבית", "#/"], [c.name, courseHref(c)], ["תרגול"]])}
       <h1>✍️ תרגול · ${esc(c.name)}</h1>
       <div class="seg">
         <a href="${href("all", sel)}" class="${mode !== "mistakes" ? "on" : ""}">כל השאלות (מעורבב)</a>
@@ -563,7 +647,7 @@
   function viewCards(c) {
     deck = shuffle(allOf(c, "terms"));
     deckPos = 0;
-    return `${crumbs([["כל הקורסים", "#/"], [c.name, courseHref(c)], ["כרטיסיות"]])}
+    return `${crumbs([["דף הבית", "#/"], [c.name, courseHref(c)], ["כרטיסיות"]])}
       <h1>🃏 כרטיסיות · ${esc(c.name)}</h1>
       ${deck.length ? `<p class="muted">לחץ על הכרטיס כדי לראות את ההגדרה.</p>
       <div class="card-stage"><div class="flash" data-action="flip"></div></div>
@@ -655,6 +739,14 @@
       if (L[el.dataset.key]) delete L[el.dataset.key]; else L[el.dataset.key] = true;
       store.set("learned", L);
       route();
+    } else if (a === "toggle-task") {
+      const D = tasksDone();
+      if (D[el.dataset.id]) delete D[el.dataset.id]; else D[el.dataset.id] = true;
+      store.set("tasks", D);
+      const y = window.scrollY, openW = Array.from(document.querySelectorAll("#main details.plan-week")).map((d) => d.open);
+      route();
+      document.querySelectorAll("#main details.plan-week").forEach((d, k) => { d.open = openW[k]; });
+      window.scrollTo(0, y);
     } else if (a === "fold-all") {
       const open = el.dataset.open === "1";
       document.querySelectorAll("#main details.fold, #main details.focus-fold").forEach((d) => { d.open = open; });
