@@ -276,20 +276,38 @@
   }
   const courseTag = (id) => { const c = S.courses.get(id); return c ? `<span class="tk-course c${c.color % 6}">${esc(c.name)}</span>` : ""; };
   function tasksHtml(w) {
-    const D = tasksDone();
+    const D = tasksDone(), ts = w.tasks || [], days = S.plan.days || {};
     const row = (t) => `<li class="task ${D[t.id] ? "done" : ""}">
         <button class="tk-check" data-action="toggle-task" data-id="${esc(t.id)}" aria-pressed="${D[t.id] ? "true" : "false"}" aria-label="סימון המשימה כבוצעה">${D[t.id] ? "✓" : ""}</button>
-        <div class="tk-body">${courseTag(t.course)}<span class="tk-text">${esc(t.text)}</span>
+        <div class="tk-body">${courseTag(t.course)}${t.opt ? `<span class="tk-opt">אם נשאר זמן</span>` : ""}<span class="tk-text">${esc(t.text)}</span>
           <div class="tk-meta">${t.min ? `<span class="muted small">כ-${t.min} דקות</span>` : ""}${t.href ? `<a class="tk-go" href="${t.href}">לפתוח ←</a>` : ""}</div></div>
       </li>`;
-    const ts = w.tasks || [];
-    const must = ts.filter((t) => t.must), rest = ts.filter((t) => !t.must);
     const sum = (a) => a.reduce((x, t) => x + (t.min || 0), 0);
     let h = "";
-    if (must.length) h += `<div class="tk-group"><b>חובה השבוע</b><span class="muted small">כ-${sum(must)} דקות</span></div><ol class="tasks">${must.map(row).join("")}</ol>`;
-    if (rest.length) h += `<div class="tk-group"><b>אם נשאר זמן</b><span class="muted small">כ-${sum(rest)} דקות</span></div><ol class="tasks">${rest.map(row).join("")}</ol>`;
+    const keys = ["mon", "wed", "end"].filter((k) => ts.some((t) => (t.day || "end") === k));
+    keys.forEach((k) => {
+      const g = ts.filter((t) => (t.day || "end") === k);
+      h += `<div class="tk-group"><b>${esc(days[k] || "")}</b><span class="muted small">כ-${sum(g)} דקות</span></div><ol class="tasks">${g.map(row).join("")}</ol>`;
+    });
     if (w.note) h += `<p class="muted small tk-note">${esc(w.note)}</p>`;
     return h;
+  }
+  // כמה משימות נשארו פתוחות בשבועות שכבר עברו
+  function backlog() {
+    const ws = S.plan.weeks || [], cur = currentWeekIdx(), D = tasksDone();
+    let n = 0;
+    ws.slice(0, cur).forEach((w) => (w.tasks || []).forEach((t) => { if (!D[t.id] && !t.opt) n++; }));
+    return n;
+  }
+  // מפת החזרה: שבועות מול קורסים
+  function planMap() {
+    const ws = (S.plan.weeks || []).filter((w) => (w.tasks || []).some((t) => t.lesson != null)), D = tasksDone(), cur = S.plan.weeks[currentWeekIdx()];
+    const cs = []; S.courses.forEach((c) => cs.push(c));
+    const cell = (w, c) => (w.tasks || []).filter((t) => t.course === c.id && typeof t.lesson === "number")
+      .map((t) => `<span class="pm-l ${D[t.id] ? "done" : ""}">${t.lesson}</span>`).join("") || `<span class="muted">·</span>`;
+    return `<div class="table-wrap"><table class="plan-map"><thead><tr><th>שבוע</th>${cs.map((c) => `<th class="c${c.color % 6}">${esc(c.name)}</th>`).join("")}</tr></thead>
+      <tbody>${ws.map((w) => `<tr class="${w === cur ? "cur" : ""}"><td>${weekRange(w)}</td>${cs.map((c) => `<td>${cell(w, c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="muted small">המספרים הם מספרי השיעורים. שיעור שסימנתם כבוצע נצבע בירוק.</p>`;
   }
   function datesHtml() {
     const ds = (S.plan.dates || []).filter((d) => !d.date || daysTo(d.date) >= 0)
@@ -359,7 +377,8 @@
       ${w ? `<div class="board-box home-tasks" id="week">
         <div class="board-top"><h2>המשימות שלי השבוע</h2>${ts.length ? `<span class="tk-count">${nDone}/${ts.length} בוצעו</span>` : ""}</div>
         ${tasksHtml(w) || `<p class="muted small">המשימות ייקבעו בתחילת השבוע.</p>`}
-        <div class="board-foot"><a href="#/plan">התוכנית המלאה והתאריכים ←</a></div>
+        ${backlog() ? `<div class="tk-backlog">נשארו לכם ${backlog()} משימות משבועות קודמים. <a href="#/plan">להשלים לפי הסדר ←</a></div>` : ""}
+        <div class="board-foot"><a href="#/plan">התוכנית המלאה, מפת החזרה והתאריכים ←</a></div>
       </div>` : ""}`;
   }
   /* ---------- פעמון העדכונים ---------- */
@@ -378,6 +397,7 @@
       <header class="page-head"><div><h1>התוכנית עד המבחנים</h1>
         ${S.plan.budget ? `<p class="muted">${esc(S.plan.budget)}</p>` : ""}</div></header>
       <h2 class="board-h">תאריכים</h2><div class="dates-row">${datesHtml()}</div>
+      <h2 class="board-h">מפת החזרה: איזה שיעור בכל שבוע</h2><div class="board-box">${planMap()}</div>
       <h2 class="board-h">שבוע אחרי שבוע</h2>
       ${ws.map((w, i) => `<details class="sum-section fold plan-week" ${i === cur ? "open" : ""}>
         <summary><span class="pw-range">${weekRange(w)}</span> ${esc(w.title)}${i === cur ? ` <span class="chip on">השבוע</span>` : i < cur ? ` <span class="chip">עבר</span>` : ""}</summary>

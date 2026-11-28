@@ -496,3 +496,17 @@ body { background: var(--page-bg); background-attachment: fixed; }
 [data-theme="dark"] .simple-box { background: linear-gradient(135deg, #2b2412 0%, #2f2610 100%); border-color: #5c4a17; border-inline-start-color: #f2a900; }
 [data-theme="dark"] .simple-label, [data-theme="dark"] .simple-box h3 { color: #ffd166; }
 @media (max-width: 860px) { .simple-box { padding: 12px 14px 8px; font-size: 1rem; } }
+
+/* ===== משימות לפי ימים, ומפת החזרה ===== */
+.tk-group { border-top: 0; margin-top: 18px; padding: 6px 12px; background: var(--surface-2); border-radius: 10px; justify-content: space-between; }
+.tk-group b { font-size: .93rem; }
+.tk-opt { display: inline-block; font-size: .72rem; font-weight: 700; color: var(--muted); background: var(--surface-2); border-radius: 99px; padding: 0 8px; margin-inline-end: 8px; vertical-align: middle; }
+.tk-backlog { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-weight: 600; font-size: .92rem; }
+.table-wrap { overflow-x: auto; }
+table.plan-map { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.plan-map th, .plan-map td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: center; }
+.plan-map th { font-size: .8rem; color: var(--cc, var(--muted)); font-weight: 700; }
+.plan-map td:first-child, .plan-map th:first-child { text-align: start; white-space: nowrap; color: var(--muted); font-size: .84rem; }
+.plan-map tr.cur td { background: var(--accent-soft, rgba(80,100,220,.08)); font-weight: 700; }
+.pm-l { display: inline-grid; place-items: center; min-width: 26px; height: 26px; margin: 0 2px; border-radius: 8px; background: var(--surface-2); font-weight: 700; }
+.pm-l.done { background: var(--ok); color: #fff; }
