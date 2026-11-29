@@ -309,14 +309,22 @@
       <tbody>${ws.map((w) => `<tr class="${w === cur ? "cur" : ""}"><td>${weekRange(w)}</td>${cs.map((c) => `<td>${cell(w, c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="muted small">המספרים הם מספרי השיעורים. שיעור שסימנתם כבוצע נצבע בירוק.</p>`;
   }
-  function datesHtml() {
-    const ds = (S.plan.dates || []).filter((d) => !d.date || daysTo(d.date) >= 0)
-      .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  // אירוע עם טווח (בוחן שפתוח שבוע): date = נפתח, until = נסגר
+  const evEnd = (d) => d.until || d.date;
+  const evLive = (d) => !d.date || daysTo(evEnd(d)) >= 0;
+  const evOpen = (d) => d.until && daysTo(d.date) <= 0 && daysTo(d.until) >= 0;
+  const evWhen = (d) => (evOpen(d) ? `פתוח עד ${fmtD(pDate(d.until))}` : d.until ? `נפתח ${inWords(daysTo(d.date))}` : inWords(daysTo(d.date)));
+  const evSort = (a, b) => (a.date || "9999").localeCompare(b.date || "9999");
+  function datesHtml(type) {
+    const ds = (S.plan.dates || []).filter((d) => evLive(d) && (!type || (d.type || "exam") === type)).sort(evSort);
     return ds.map((d) => {
-      const c = S.courses.get(d.course), n = d.date ? daysTo(d.date) : null;
-      const inner = `<div class="dt-when ${n != null && n <= 7 ? "soon" : ""}">${n == null ? "התאריך ייקבע" : inWords(n)}</div>
+      const c = S.courses.get(d.course), n = d.date ? daysTo(d.date) : null, dd = d.date && pDate(d.date);
+      const dayLine = !dd ? "" : d.until
+        ? `מיום ${DAYS_HE[dd.getDay()]}, ${fmtD(dd)}${d.time ? " ב-" + esc(d.time) : ""}, עד יום ${DAYS_HE[pDate(d.until).getDay()]}, ${fmtD(pDate(d.until))}${d.untilTime ? " ב-" + esc(d.untilTime) : ""}`
+        : `יום ${DAYS_HE[dd.getDay()]}, ${fmtD(dd)}.${dd.getFullYear()}${d.time ? ", " + esc(d.time) : ""}`;
+      const inner = `<div class="dt-when ${n != null && n <= 7 ? "soon" : ""}">${n == null ? "התאריך ייקבע" : evWhen(d)}</div>
         <b>${esc(d.kind)}: ${esc(c ? c.name : d.course)}</b>
-        <div class="muted small">${d.date ? `יום ${DAYS_HE[pDate(d.date).getDay()]}, ${fmtD(pDate(d.date))}.${pDate(d.date).getFullYear()}${d.time ? ", " + esc(d.time) : ""}` : ""}</div>
+        <div class="muted small">${dayLine}</div>
         ${d.note ? `<div class="muted small">${esc(d.note)}</div>` : ""}`;
       return d.href ? `<a class="date-card c${c ? c.color % 6 : 0}" href="${d.href}">${inner}</a>` : `<div class="date-card c${c ? c.color % 6 : 0}">${inner}</div>`;
     }).join("");
@@ -343,18 +351,19 @@
     const ts = (w && w.tasks) || [], D = tasksDone(), nDone = ts.filter((t) => D[t.id]).length;
     const pct = ts.length ? Math.round((nDone / ts.length) * 100) : 0;
     const t = today0();
-    const next = (S.plan.dates || []).filter((d) => d.date && daysTo(d.date) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
-    const nc = next && S.courses.get(next.course), nd = next && daysTo(next.date);
+    const evKey = (d) => (evOpen(d) ? d.until : d.date);
+    const next = (S.plan.dates || []).filter((d) => d.date && evLive(d)).sort((x, y) => evKey(x).localeCompare(evKey(y)))[0];
+    const nc = next && S.courses.get(next.course), nd = next && Math.max(0, daysTo(evKey(next)));
     const R = 26, C = 2 * Math.PI * R;
     let tiles = "", totDone = 0, totAll = 0;
     S.courses.forEach((c) => {
       const pr = courseProgress(c);
       totDone += pr.done; totAll += pr.total;
-      const ev = (S.plan.dates || []).filter((d) => d.course === c.id && d.date && daysTo(d.date) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
+      const ev = (S.plan.dates || []).filter((d) => d.course === c.id && d.date && evLive(d)).sort(evSort)[0];
       tiles += `<a class="ctile c${c.color % 6}" href="${courseHref(c)}">
         <span class="ctile-top"><span class="ctile-icon">${esc(c.icon || "📘")}</span><b>${esc(c.name)}</b></span>
         <span class="ctile-prog"><span class="bar"><span style="width:${pr.pct}%"></span></span><span class="muted small">${pr.done}/${pr.total} ${pr.unit}</span></span>
-        ${ev ? `<span class="ctile-ev">${esc(ev.kind)} ${fmtD(pDate(ev.date))} · ${inWords(daysTo(ev.date))}</span>` : ""}</a>`;
+        ${ev ? `<span class="ctile-ev">${esc(ev.kind)} ${fmtD(pDate(ev.date))} · ${evWhen(ev)}</span>` : ""}</a>`;
     });
     return `<div class="ctiles">${tiles}</div>
       <section class="home-hero">
@@ -366,7 +375,7 @@
         <div class="hh-side">
           ${next ? `<a class="hh-stat" ${next.href ? `href="${next.href}"` : ""}>
             <span class="hh-num">${nd}</span>
-            <span class="hh-lbl">${nd === 1 ? "יום" : "ימים"} ל${esc(next.kind)}<br><b>${esc(nc ? nc.name : "")}</b></span></a>` : ""}
+            <span class="hh-lbl">${evOpen(next) ? `${nd === 1 ? "יום" : "ימים"} עד שה${esc(next.kind)} נסגר` : `${nd === 1 ? "יום" : "ימים"} ל${esc(next.kind)}`}<br><b>${esc(nc ? nc.name : "")}</b></span></a>` : ""}
           ${ts.length ? `<div class="hh-stat">
             <svg class="ring" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><circle cx="32" cy="32" r="${R}" class="ring-bg"/><circle cx="32" cy="32" r="${R}" class="ring-fg" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">${nDone}/${ts.length}</text></svg>
             <span class="hh-lbl">משימות<br><b>בוצעו השבוע</b></span></div>` : ""}
@@ -396,7 +405,12 @@
     return `${crumbs([["דף הבית", "#/"], ["התוכנית המלאה"]])}
       <header class="page-head"><div><h1>התוכנית עד המבחנים</h1>
         ${S.plan.budget ? `<p class="muted">${esc(S.plan.budget)}</p>` : ""}</div></header>
-      <h2 class="board-h">תאריכים</h2><div class="dates-row">${datesHtml()}</div>
+      <h2 class="board-h">בחנים (במהלך הסמסטר)</h2>
+      ${S.plan.quizNote ? `<p class="muted small">${esc(S.plan.quizNote)}</p>` : ""}
+      <div class="dates-row">${datesHtml("quiz")}</div>
+      <h2 class="board-h">מבחנים (סוף הסמסטר, מועד א')</h2>
+      ${S.plan.examNote ? `<p class="muted small">${esc(S.plan.examNote)}</p>` : ""}
+      <div class="dates-row">${datesHtml("exam")}</div>
       <h2 class="board-h">מפת החזרה: איזה שיעור בכל שבוע</h2><div class="board-box">${planMap()}</div>
       <h2 class="board-h">שבוע אחרי שבוע</h2>
       ${ws.map((w, i) => `<details class="sum-section fold plan-week" ${i === cur ? "open" : ""}>
