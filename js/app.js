@@ -509,7 +509,7 @@
   }
   // חלק בסיכום. foldable=true: נפתח בלחיצה. false: פתוח תמיד.
   function sectionHtml(l, s, id, extraChips, foldable) {
-    const chips = `${s.slides ? `<span class="chip">שקפים <bdi dir="ltr">${esc(s.slides)}</bdi></span>` : ""}${extraChips ? " " + extraChips : ""}`;
+    const chips = `${s.slides ? (/^\d/.test(s.slides) ? `<span class="chip">שקפים <bdi dir="ltr">${esc(s.slides)}</bdi></span>` : `<span class="chip">${esc(s.slides)}</span>`) : ""}${extraChips ? " " + extraChips : ""}`;
     const inner = `${md(s.content, { headingBase: 3 })}
         ${(s.lecture_only || []).length ? `<div class="callout lecture"><b>📌 ${esc(s.notes_title || l.notes_title || "נאמר בהרצאה ולא מופיע בשקפים")}</b><ul>${s.lecture_only.map((x) => `<li>${il(x)}</li>`).join("")}</ul></div>` : ""}`;
     if (foldable) return `<details class="sum-section fold" id="${id}"><summary><span class="st">${esc(s.title)}</span> ${chips}</summary>${inner}</details>`;
